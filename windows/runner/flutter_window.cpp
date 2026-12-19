@@ -98,7 +98,7 @@ bool FlutterWindow::OnCreate() {
         for (size_t i = 2; i < a.size(); ++i) append(a[i], false);
         for (size_t i = a.size(); i > 2; --i) append(a[i-1], true);
         UINT count = static_cast<UINT>(events.size());
-        bool sent = SendInput(count, events.data(), sizeof(INPUT)) == count;
+        bool sent = count == 0 || SendInput(count, events.data(), sizeof(INPUT)) == count;
         if (a[0]) PlaySound(MAKEINTRESOURCE(102), GetModuleHandle(nullptr),
                             SND_RESOURCE | SND_ASYNC | SND_NODEFAULT);
         if (a[1]) {

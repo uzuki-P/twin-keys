@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'layout.dart';
 import 'options.dart';
@@ -107,39 +108,43 @@ class _BoardState extends State<Board> {
     super.dispose();
   }
 
+  Future<void> emit(List<int> chord) async {
+    final ok = await bridge.invokeMethod<bool>(
+      'press',
+      Int32List.fromList([o.sound ? 1 : 0, o.vibration ? 1 : 0, ...chord]),
+    );
+    if (mounted && ok == false) {
+      setState(() => warning = 'Windows blocked input.');
+    }
+  }
+
   void down(int id, String key) {
     setState(() => pointers[id] = key);
-    if (modifiers.contains(key)) return;
-    final mods = active;
-    for (final e in pointers.entries) {
-      if (modifiers.contains(e.value)) used.add(e.key);
+    if (modifiers.contains(key)) {
+      if (o.sound || o.vibration) emit([]);
+      return;
     }
+    final sticky = {...latched};
     latched.clear();
-    final target = mods.contains('Fn') ? functions[key] ?? key : key;
     if (key == 'Caps') caps = !caps;
-    final chord = [
-      for (final m in mods)
-        if (m != 'Fn') vk(m),
-      vk(target),
-    ];
-    void send() {
-      bridge
-          .invokeMethod<bool>(
-            'press',
-            Int32List.fromList([
-              o.sound ? 1 : 0,
-              o.vibration ? 1 : 0,
-              ...chord,
-            ]),
-          )
-          .then((ok) {
-            if (mounted && ok == false) {
-              setState(() => warning = 'Windows blocked input.');
-            }
-          });
+    String send() {
+      final mods = {...sticky};
+      for (final e in pointers.entries) {
+        if (modifiers.contains(e.value)) {
+          used.add(e.key);
+          mods.add(e.value);
+        }
+      }
+      final target = mods.contains('Fn') ? functions[key] ?? key : key;
+      emit([
+        for (final m in mods)
+          if (m != 'Fn') vk(m),
+        vk(target),
+      ]);
+      return target;
     }
 
-    send();
+    final target = send();
     if ({'Caps', 'Esc', 'PrtSc', 'Ins'}.contains(target)) return;
     repeats[id] = Timer(Duration(milliseconds: o.delay.round()), () {
       send();
@@ -158,7 +163,11 @@ class _BoardState extends State<Board> {
           modifiers.contains(key) &&
           !used.remove(id) &&
           !cancelled) {
-        if (!latched.remove(key)) latched.add(key);
+        if (!latched.remove(key)) {
+          latched.add(key);
+        } else if (key == 'Win') {
+          emit([vk(key)]);
+        }
       }
     });
   }
@@ -187,10 +196,14 @@ class _BoardState extends State<Board> {
           unit * 5 + 54,
         ),
     ];
+    if (rects.first.overlaps(rects.last)) {
+      rects[0] = rects.first.shift(Offset(8 - rects.first.left, 0));
+      rects[1] = rects.last.shift(Offset(area.width - 8 - rects.last.right, 0));
+    }
     final card = Rect.fromCenter(
       center: area.center,
       width: min(462, area.width),
-      height: min(594, area.height),
+      height: min(524, area.height),
     );
     final frame = [
       editing ? 255 : (o.opacity * 2.55).round(),
@@ -198,7 +211,7 @@ class _BoardState extends State<Board> {
       for (final r in editing ? [card] : rects)
         for (final n in [r.left, r.top, r.right, r.bottom]) (n * ratio).round(),
     ];
-    if (previous == null || previous!.join(',') != frame.join(',')) {
+    if (!listEquals(previous, frame)) {
       previous = frame;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && identical(previous, frame)) {
@@ -220,7 +233,7 @@ class _BoardState extends State<Board> {
                   final r = rects[i];
                   final dx = max(1.0, area.width - r.width - 16);
                   final dy = max(1.0, area.height - r.height - 16);
-                  final p = o.positions[i];
+                  final p = Offset((r.left - 8) / dx, (r.top - 8) / dy);
                   final next = Offset(
                     (p.dx + delta.dx / dx).clamp(0, 1),
                     (p.dy + delta.dy / dy).clamp(0, 1),
@@ -230,7 +243,14 @@ class _BoardState extends State<Board> {
                         Offset((next.dx - p.dx) * dx, (next.dy - p.dy) * dy),
                       )
                       .overlaps(rects[1 - i])) {
-                    setState(() => o.positions[i] = next);
+                    setState(() {
+                      final other = rects[1 - i];
+                      o.positions[1 - i] = Offset(
+                        (other.left - 8) / (area.width - other.width - 16),
+                        (other.top - 8) / dy,
+                      );
+                      o.positions[i] = next;
+                    });
                   }
                 }),
               ),

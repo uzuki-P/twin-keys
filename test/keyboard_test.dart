@@ -4,11 +4,16 @@ import 'package:twin_keys/main.dart';
 import 'package:twin_keys/options.dart';
 
 void main() {
+  final frames = <List<int>>[];
   final sent = <List<int>>[];
   setUp(() {
     sent.clear();
+    frames.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(bridge, (call) async {
+          if (call.method == 'frame') {
+            frames.add(List<int>.from(call.arguments));
+          }
           if (call.method == 'press') sent.add(List<int>.from(call.arguments));
           return true;
         });
@@ -61,4 +66,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Opacity'), findsOneWidget);
   });
+
+  testWidgets('Growing keys keeps both panels reachable', (tester) async {
+    final options = Options()..unit = 34;
+    options.positions[0] = const Offset(.2, 1);
+    options.positions[1] = const Offset(.8, 1);
+    await tester.pumpWidget(TwinKeys(options: options));
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    options.unit = 90;
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.text('5')).dx,
+      lessThan(tester.getCenter(find.text('6')).dx),
+    );
+  });
+  testWidgets('Releasing a held Shift changes subsequent repeats', (
+    tester,
+  ) async {
+    await tester.pumpWidget(TwinKeys(options: Options()));
+    final shift = await tester.startGesture(
+      tester.getCenter(find.text('Shift').first),
+      pointer: 21,
+    );
+    final key = await tester.startGesture(
+      tester.getCenter(find.text('h')),
+      pointer: 22,
+    );
+    await shift.up();
+    await tester.pump(const Duration(milliseconds: 430));
+    await key.up();
+    expect(sent, [
+      [0, 0, 16, 72],
+      [0, 0, 72],
+    ]);
+  });
+
+  testWidgets(
+    'Zero opacity keeps settings visible and feedback is configurable',
+    (tester) async {
+      final options = Options()
+        ..opacity = 0
+        ..vibration = true
+        ..sound = true
+        ..interval = 100
+        ..delay = 250;
+      await tester.pumpWidget(TwinKeys(options: options));
+      expect(frames.last.first, 0);
+      final touch = await tester.startGesture(tester.getCenter(find.text('a')));
+      await tester.pump(const Duration(milliseconds: 349));
+      expect(sent, [
+        [1, 1, 65],
+        [1, 1, 65],
+      ]);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(sent.length, 3);
+      await touch.cancel();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(sent.length, 3);
+      await tester.tap(find.byTooltip('Settings').first);
+      await tester.pumpAndSettle();
+      expect(frames.last.first, 255);
+      expect(find.text('0%'), findsOneWidget);
+    },
+  );
 }

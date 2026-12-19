@@ -4,7 +4,7 @@ Twin Keys is a Windows touchscreen keyboard for handheld PCs. Launch it, focus a
 
 - Press **Ctrl + Alt + K** to hide or show the keyboard. Change the letter or turn the shortcut off in Settings. The shortcut works while Twin Keys runs.
 - Click the tray icon to toggle the keyboard. Right-click it and choose **Show settings** to recover from 0% opacity. At 0%, Windows passes taps through to the app underneath.
-- Tap Shift, Ctrl, Alt, or Win before another key, or hold the modifier while tapping. Fn changes the number row to F1 through F12. Fn also exposes Home, End, Page Up, Page Down, Insert and Print Screen.
+- Tap Shift, Ctrl, Alt, or Win before another key, or hold the modifier while tapping. Tap Win twice to open Start. Fn changes the number row to F1 through F12. Fn also exposes Home, End, Page Up, Page Down, Insert and Print Screen.
 - The legends assume a US keyboard. Windows uses the active input language. Apps that require raw hardware input or run at higher privileges may ignore simulated keystrokes.
 - Open either sliders button to adjust the key size, padding, uniform widths, feedback and repeat. Key size is capped to fit the primary work area. Vibration targets XInput controller 1.
 - Select Done to save preferences under `%LOCALAPPDATA%\TwinKeys`. Exit from Settings or the tray menu.
