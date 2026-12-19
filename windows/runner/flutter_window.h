@@ -32,6 +32,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   NOTIFYICONDATA tray_{};
+  int caps_state_ = -1;
   int shortcut_ = 0;
   bool ready_ = false, vibrating_ = false;
   void Toggle();

@@ -6,7 +6,9 @@ import 'package:twin_keys/options.dart';
 void main() {
   final frames = <List<int>>[];
   final sent = <List<int>>[];
+  bool allowPress = true;
   setUp(() {
+    allowPress = true;
     sent.clear();
     frames.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -14,7 +16,10 @@ void main() {
           if (call.method == 'frame') {
             frames.add(List<int>.from(call.arguments));
           }
-          if (call.method == 'press') sent.add(List<int>.from(call.arguments));
+          if (call.method == 'press') {
+            sent.add(List<int>.from(call.arguments));
+            return allowPress;
+          }
           return true;
         });
   });
@@ -131,4 +136,46 @@ void main() {
       expect(find.text('0%'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Blocked Caps preserves labels and successful typing clears warnings',
+    (tester) async {
+      await tester.pumpWidget(TwinKeys(options: Options()));
+      allowPress = false;
+      await tester.tap(find.text('Caps'));
+      await tester.pumpAndSettle();
+      expect(find.text('Windows blocked input.'), findsNWidgets(2));
+      allowPress = true;
+      await tester.tap(find.text('a'));
+      await tester.pumpAndSettle();
+      expect(find.text('Windows blocked input.'), findsNothing);
+    },
+  );
+  testWidgets('All shortcut choices fit inside Settings at full HD', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final options = Options()..shortcut = 0;
+    await tester.pumpWidget(TwinKeys(options: options));
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Off'));
+    await tester.tap(find.text('Off'));
+    await tester.pumpAndSettle();
+    final f = frames.last;
+    final card = Rect.fromLTRB(
+      f[2].toDouble(),
+      f[3].toDouble(),
+      f[4].toDouble(),
+      f[5].toDouble(),
+    );
+    for (final label in ['A', 'Z', 'Turn shortcut off']) {
+      expect(card.contains(tester.getCenter(find.text(label))), isTrue);
+    }
+    await tester.tap(find.text('Z'));
+    await tester.pumpAndSettle();
+    expect(options.shortcut, 90);
+  });
 }

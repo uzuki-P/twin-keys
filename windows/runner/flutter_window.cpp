@@ -67,6 +67,7 @@ bool FlutterWindow::OnCreate() {
         SetLayeredWindowAttributes(hwnd, 0, static_cast<BYTE>(a[0]), LWA_ALPHA);
         if (!ready_) {
           ready_ = true;
+          SetTimer(hwnd, 2, 180, nullptr);
           Show();
         }
       } else if (name == "shortcut") {
@@ -171,6 +172,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_TIMER:
       if (wparam == 1) StopPulse();
+      if (wparam == 2 && channel_ && IsWindowVisible(hwnd)) {
+        int state = GetKeyState(VK_CAPITAL) & 1;
+        if (state != caps_state_) {
+          caps_state_ = state;
+          channel_->InvokeMethod("caps", std::make_unique<Value>(state != 0));
+        }
+      }
       break;
     case WM_HOTKEY:
       Toggle();

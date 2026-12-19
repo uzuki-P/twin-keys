@@ -42,6 +42,9 @@ class Board extends StatefulWidget {
 class _BoardState extends State<Board> {
   Options get o => widget.options;
   bool editing = false, caps = false;
+  bool choosingShortcut = false;
+  static const inputError = 'Windows blocked input.';
+  static const saveError = 'Could not save settings.';
   String? warning;
   final latched = <String>{};
   final pointers = <int, String>{};
@@ -56,6 +59,10 @@ class _BoardState extends State<Board> {
   void initState() {
     super.initState();
     bridge.setMethodCallHandler((call) async {
+      if (call.method == 'caps') {
+        setState(() => caps = call.arguments as bool);
+        return;
+      }
       cancel();
       if (call.method == 'settings') setState(() => editing = true);
     });
@@ -71,6 +78,7 @@ class _BoardState extends State<Board> {
     setState(() {
       if (ok == true) {
         o.shortcut = k;
+        choosingShortcut = false;
         warning = null;
       } else {
         if (k == o.shortcut) o.shortcut = 0;
@@ -83,8 +91,9 @@ class _BoardState extends State<Board> {
   void save() {
     try {
       o.save();
+      if (warning == saveError) setState(() => warning = null);
     } on FileSystemException {
-      setState(() => warning = 'Could not save settings.');
+      setState(() => warning = saveError);
     }
   }
 
@@ -113,8 +122,11 @@ class _BoardState extends State<Board> {
       'press',
       Int32List.fromList([o.sound ? 1 : 0, o.vibration ? 1 : 0, ...chord]),
     );
-    if (mounted && ok == false) {
-      setState(() => warning = 'Windows blocked input.');
+    if (!mounted || chord.isEmpty) return;
+    if (ok == false) {
+      setState(() => warning = inputError);
+    } else if (warning == inputError) {
+      setState(() => warning = null);
     }
   }
 
@@ -126,7 +138,6 @@ class _BoardState extends State<Board> {
     }
     final sticky = {...latched};
     latched.clear();
-    if (key == 'Caps') caps = !caps;
     String send() {
       final mods = {...sticky};
       for (final e in pointers.entries) {
@@ -174,6 +185,7 @@ class _BoardState extends State<Board> {
 
   void settings() {
     cancel();
+    choosingShortcut = false;
     setState(() => editing = !editing);
     if (!editing) save();
   }
@@ -453,6 +465,60 @@ class _BoardState extends State<Board> {
           value: enabled,
           onChanged: (v) => setState(() => change(v)),
         );
+    if (choosingShortcut) {
+      return Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () => setState(() => choosingShortcut = false),
+                  icon: const Icon(Icons.arrow_back),
+                ),
+                const Text(
+                  'Toggle shortcut',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              warning ?? 'Choose a letter for Ctrl + Alt',
+              style: TextStyle(color: warning == null ? mint : Colors.orange),
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: GridView.count(
+                padding: EdgeInsets.zero,
+                crossAxisCount: 6,
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+                children: [
+                  for (int k = 65; k <= 90; k++)
+                    FilledButton.tonal(
+                      style: FilledButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        backgroundColor: k == o.shortcut ? mint : null,
+                        foregroundColor: k == o.shortcut ? base : null,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: () => shortcut(k),
+                      child: Text(String.fromCharCode(k)),
+                    ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () => shortcut(0),
+              child: const Text('Turn shortcut off'),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Column(
@@ -519,22 +585,15 @@ class _BoardState extends State<Board> {
                 Row(
                   children: [
                     const Expanded(child: Text('Show or hide')),
-                    DropdownButton<int>(
-                      value: o.shortcut,
-                      menuMaxHeight: 250,
-                      items: [
-                        const DropdownMenuItem(value: 0, child: Text('Off')),
-                        for (int k = 65; k <= 90; k++)
-                          DropdownMenuItem(
-                            value: k,
-                            child: Text(
-                              'Ctrl + Alt + ${String.fromCharCode(k)}',
-                            ),
-                          ),
-                      ],
-                      onChanged: (v) => shortcut(v!),
+                    TextButton.icon(
+                      onPressed: () => setState(() => choosingShortcut = true),
+                      icon: const Icon(Icons.keyboard_rounded),
+                      label: Text(
+                        o.shortcut == 0
+                            ? 'Off'
+                            : 'Ctrl + Alt + ${String.fromCharCode(o.shortcut)}',
+                      ),
                     ),
-                    const SizedBox(width: 24),
                   ],
                 ),
                 Wrap(
