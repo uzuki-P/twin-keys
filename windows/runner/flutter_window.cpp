@@ -130,7 +130,12 @@ void FlutterWindow::StopPulse() {
 }
 
 void FlutterWindow::Toggle() {
-  if (IsWindowVisible(GetHandle())) {
+  BYTE alpha = 255;
+  GetLayeredWindowAttributes(GetHandle(), nullptr, &alpha, nullptr);
+  if (alpha == 0) {
+    channel_->InvokeMethod("settings", nullptr);
+    Show();
+  } else if (IsWindowVisible(GetHandle())) {
     channel_->InvokeMethod("cancel", nullptr);
     ShowWindow(GetHandle(), SW_HIDE);
   } else {
@@ -170,6 +175,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_HOTKEY:
       Toggle();
       return 0;
+    case WM_APP + 2:
+      if (channel_) {
+        channel_->InvokeMethod("settings", nullptr);
+        Show();
+      }
+      return 0;
     case WM_APP + 1:
       if (lparam == WM_LBUTTONUP) Toggle();
       if (lparam == WM_RBUTTONUP) {
@@ -182,6 +193,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         int action = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
                                     pt.x, pt.y, 0, hwnd, nullptr);
         DestroyMenu(menu);
+        PostMessage(hwnd, WM_NULL, 0, 0);
         if (action == 1) {
           channel_->InvokeMethod("settings", nullptr);
           Show();

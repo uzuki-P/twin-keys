@@ -534,6 +534,7 @@ class _BoardState extends State<Board> {
                       ],
                       onChanged: (v) => shortcut(v!),
                     ),
+                    const SizedBox(width: 24),
                   ],
                 ),
                 Wrap(
@@ -548,7 +549,10 @@ class _BoardState extends State<Board> {
                       label: const Text('Reset positions'),
                     ),
                     TextButton(
-                      onPressed: () => bridge.invokeMethod('exit'),
+                      onPressed: () {
+                        save();
+                        bridge.invokeMethod('exit');
+                      },
                       child: const Text('Exit Twin Keys'),
                     ),
                   ],
