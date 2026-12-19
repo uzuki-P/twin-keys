@@ -1,3 +1,14 @@
-# twin_keys
+# Twin Keys
 
-A new Flutter project.
+Twin Keys is a Windows touchscreen keyboard for handheld PCs. Launch it, focus a text field, and tap the keys. Drag each colored grip to move that panel. The gap between panels stays available to other apps.
+
+- Press **Ctrl + Alt + K** to hide or show the keyboard. Change the letter or turn the shortcut off in Settings. The shortcut works while Twin Keys runs.
+- Click the tray icon to toggle the keyboard. Right-click it and choose **Show settings** to recover from 0% opacity. At 0%, Windows passes taps through to the app underneath.
+- Tap Shift, Ctrl, Alt, or Win before another key, or hold the modifier while tapping. Fn changes the number row to F1 through F12. Fn also exposes Home, End, Page Up, Page Down, Insert and Print Screen.
+- The legends assume a US keyboard. Windows uses the active input language. Apps that require raw hardware input or run at higher privileges may ignore simulated keystrokes.
+- Open either sliders button to adjust the key size, padding, uniform widths, feedback and repeat. Key size is capped to fit the primary work area. Vibration targets XInput controller 1.
+- Select Done to save preferences under `%LOCALAPPDATA%\TwinKeys`. Exit from Settings or the tray menu.
+
+## Development
+
+Use Flutter with Dart 3.10.9 or later and the Windows desktop toolchain. Run `flutter pub get`, then `just check` for analysis and tests. Launch with `just dev` on Windows. Use `flutter build windows` for the release directory. The optional Linux recipe `just build-exe` uses a locally configured Windows KVM helper to bump the version and package an unsigned installer.

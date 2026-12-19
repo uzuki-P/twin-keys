@@ -1,19 +1,542 @@
+import 'dart:typed_data';
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'layout.dart';
+import 'options.dart';
 
-void main() {
-  runApp(const MainApp());
+const bridge = MethodChannel('twin');
+const mint = Color(0xff6cead4),
+    lilac = Color(0xffc4aeff),
+    base = Color(0xff14171f);
+
+void main() => runApp(TwinKeys(options: Options.load()));
+
+class TwinKeys extends StatelessWidget {
+  final Options options;
+  const TwinKeys({super.key, required this.options});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: mint,
+        brightness: Brightness.dark,
+      ),
+      fontFamily: 'Segoe UI',
+    ),
+    home: Board(options),
+  );
 }
 
-class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+class Board extends StatefulWidget {
+  final Options options;
+  const Board(this.options, {super.key});
+  @override
+  State<Board> createState() => _BoardState();
+}
+
+class _BoardState extends State<Board> {
+  Options get o => widget.options;
+  bool editing = false, caps = false;
+  String? warning;
+  final latched = <String>{};
+  final pointers = <int, String>{};
+  final repeats = <int, Timer>{};
+  final used = <int>{};
+  Set<String> get active => {
+    ...latched,
+    ...pointers.values.where(modifiers.contains),
+  };
+  List<int>? previous;
+  @override
+  void initState() {
+    super.initState();
+    bridge.setMethodCallHandler((call) async {
+      cancel();
+      if (call.method == 'settings') setState(() => editing = true);
+    });
+    shortcut(o.shortcut);
+  }
+
+  Future<void> shortcut(int k) async {
+    final ok = await bridge.invokeMethod<bool>(
+      'shortcut',
+      Int32List.fromList([k]),
+    );
+    if (!mounted) return;
+    setState(() {
+      if (ok == true) {
+        o.shortcut = k;
+        warning = null;
+      } else {
+        if (k == o.shortcut) o.shortcut = 0;
+        warning = 'Shortcut in use. Choose another letter.';
+        editing = true;
+      }
+    });
+  }
+
+  void save() {
+    try {
+      o.save();
+    } on FileSystemException {
+      setState(() => warning = 'Could not save settings.');
+    }
+  }
+
+  void cancel() {
+    for (final t in repeats.values) {
+      t.cancel();
+    }
+    repeats.clear();
+    latched.clear();
+    pointers.clear();
+    used.clear();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    bridge.setMethodCallHandler(null);
+    for (final t in repeats.values) {
+      t.cancel();
+    }
+    super.dispose();
+  }
+
+  void down(int id, String key) {
+    setState(() => pointers[id] = key);
+    if (modifiers.contains(key)) return;
+    final mods = active;
+    for (final e in pointers.entries) {
+      if (modifiers.contains(e.value)) used.add(e.key);
+    }
+    latched.clear();
+    final target = mods.contains('Fn') ? functions[key] ?? key : key;
+    if (key == 'Caps') caps = !caps;
+    final chord = [
+      for (final m in mods)
+        if (m != 'Fn') vk(m),
+      vk(target),
+    ];
+    void send() {
+      bridge
+          .invokeMethod<bool>(
+            'press',
+            Int32List.fromList([
+              o.sound ? 1 : 0,
+              o.vibration ? 1 : 0,
+              ...chord,
+            ]),
+          )
+          .then((ok) {
+            if (mounted && ok == false) {
+              setState(() => warning = 'Windows blocked input.');
+            }
+          });
+    }
+
+    send();
+    if ({'Caps', 'Esc', 'PrtSc', 'Ins'}.contains(target)) return;
+    repeats[id] = Timer(Duration(milliseconds: o.delay.round()), () {
+      send();
+      repeats[id] = Timer.periodic(
+        Duration(milliseconds: o.interval.round()),
+        (_) => send(),
+      );
+    });
+  }
+
+  void up(int id, {bool cancelled = false}) {
+    repeats.remove(id)?.cancel();
+    setState(() {
+      final key = pointers.remove(id);
+      if (key != null &&
+          modifiers.contains(key) &&
+          !used.remove(id) &&
+          !cancelled) {
+        if (!latched.remove(key)) latched.add(key);
+      }
+    });
+  }
+
+  void settings() {
+    cancel();
+    setState(() => editing = !editing);
+    if (!editing) save();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: Text('Hello World!'),
+    final screen = MediaQuery.sizeOf(context);
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final unit = min(
+      o.unit,
+      min((screen.width - 56) / 16, (screen.height - 74) / 5),
+    ).clamp(1.0, 90.0);
+    final area = Offset.zero & screen;
+    final rects = [
+      for (int i = 0; i < 2; i++)
+        Rect.fromLTWH(
+          8 + o.positions[i].dx * (area.width - 32 - unit * (7 + i * 2)),
+          8 + o.positions[i].dy * (area.height - 70 - unit * 5),
+          unit * (7 + i * 2) + 16,
+          unit * 5 + 54,
         ),
+    ];
+    final card = Rect.fromCenter(
+      center: area.center,
+      width: min(462, area.width),
+      height: min(594, area.height),
+    );
+    final frame = [
+      editing ? 255 : (o.opacity * 2.55).round(),
+      (32 * ratio).round(),
+      for (final r in editing ? [card] : rects)
+        for (final n in [r.left, r.top, r.right, r.bottom]) (n * ratio).round(),
+    ];
+    if (previous == null || previous!.join(',') != frame.join(',')) {
+      previous = frame;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(previous, frame)) {
+          bridge.invokeMethod('frame', Int32List.fromList(frame));
+        }
+      });
+    }
+    return Material(
+      color: base,
+      child: Stack(
+        children: [
+          if (editing)
+            Positioned.fromRect(rect: card, child: preferences())
+          else
+            for (int i = 0; i < 2; i++)
+              Positioned.fromRect(
+                rect: rects[i],
+                child: panel(i, unit, (delta) {
+                  final r = rects[i];
+                  final dx = max(1.0, area.width - r.width - 16);
+                  final dy = max(1.0, area.height - r.height - 16);
+                  final p = o.positions[i];
+                  final next = Offset(
+                    (p.dx + delta.dx / dx).clamp(0, 1),
+                    (p.dy + delta.dy / dy).clamp(0, 1),
+                  );
+                  if (!r
+                      .shift(
+                        Offset((next.dx - p.dx) * dx, (next.dy - p.dy) * dy),
+                      )
+                      .overlaps(rects[1 - i])) {
+                    setState(() => o.positions[i] = next);
+                  }
+                }),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget panel(int i, double unit, ValueChanged<Offset> move) {
+    final accent = i == 0 ? mint : lilac;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 46,
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: settings,
+                  tooltip: 'Settings',
+                  icon: Icon(Icons.tune_rounded, color: accent, size: 21),
+                ),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanUpdate: (e) => move(e.delta),
+                    onPanEnd: (_) => save(),
+                    child: Center(
+                      child: warning != null
+                          ? Text(
+                              warning!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            )
+                          : Container(
+                              width: 48,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: .65),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Hide',
+                  onPressed: () => bridge.invokeMethod('hide'),
+                  icon: const Icon(Icons.keyboard_hide_outlined, size: 21),
+                ),
+              ],
+            ),
+          ),
+          for (final row in rows[i])
+            SizedBox(
+              height: unit,
+              child: Row(
+                mainAxisAlignment: i == 0
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.end,
+                children: [
+                  for (final key in row.split(' '))
+                    if (o.uniform)
+                      SizedBox(width: unit, child: cap(key, accent, unit))
+                    else
+                      Expanded(
+                        flex: (units(key) * 2).round(),
+                        child: cap(key, accent, unit),
+                      ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget cap(String key, Color accent, double unit) {
+    final mods = active;
+    final on =
+        pointers.containsValue(key) ||
+        latched.contains(key) ||
+        key == 'Caps' && caps;
+    final fn = mods.contains('Fn') ? functions[key] : null;
+    final shifted = mods.contains('Shift');
+    final label =
+        fn ??
+        (symbols.containsKey(key)
+            ? (shifted ? symbols[key]! : key)
+            : key.length == 1 && shifted == caps
+            ? key.toLowerCase()
+            : key);
+    final main = key == 'Space' || key == 'Enter';
+    const icons = {
+      'Back': Icons.backspace_outlined,
+      'Win': Icons.window_rounded,
+      'Space': Icons.space_bar_rounded,
+      'Enter': Icons.keyboard_return_rounded,
+      '←': Icons.arrow_back,
+      '→': Icons.arrow_forward,
+      '↑': Icons.arrow_upward,
+      '↓': Icons.arrow_downward,
+    };
+    final ink = on
+        ? base
+        : main
+        ? accent
+        : Colors.white;
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (e) => down(e.pointer, key),
+      onPointerUp: (e) => up(e.pointer),
+      onPointerCancel: (e) => up(e.pointer, cancelled: true),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 65),
+        margin: EdgeInsets.all(min(unit * .17, o.padding)),
+        decoration: BoxDecoration(
+          color: on
+              ? accent
+              : main
+              ? Color.alphaBlend(accent.withValues(alpha: .18), base)
+              : key.length > 1
+              ? const Color(0xff272c38)
+              : const Color(0xff363d4b),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        padding: const EdgeInsets.all(3),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: icons.containsKey(label)
+                ? Icon(icons[label], size: 21, color: ink)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (fn == null && symbols.containsKey(key))
+                        Text(
+                          shifted ? key : symbols[key]!,
+                          style: TextStyle(
+                            color: ink.withValues(alpha: .7),
+                            height: 1,
+                            fontSize: 12,
+                          ),
+                        ),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: label.length > 1 ? 14 : 19,
+                          fontWeight: FontWeight.w500,
+                          height: 1.15,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget preferences() {
+    Widget slider(
+      String name,
+      double value,
+      double low,
+      double high,
+      String suffix,
+      ValueChanged<double> change,
+    ) => SizedBox(
+      height: 45,
+      child: Row(
+        children: [
+          SizedBox(width: 108, child: Text(name)),
+          Expanded(
+            child: Slider(
+              value: value,
+              min: low,
+              max: high,
+              onChanged: (v) => setState(() => change(v.roundToDouble())),
+            ),
+          ),
+          SizedBox(
+            width: 62,
+            child: Text(
+              '${value.round()}$suffix',
+              textAlign: TextAlign.end,
+              style: const TextStyle(color: mint),
+            ),
+          ),
+        ],
+      ),
+    );
+    Widget toggle(String name, bool enabled, ValueChanged<bool> change) =>
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: Text(name, style: const TextStyle(fontSize: 15)),
+          value: enabled,
+          onChanged: (v) => setState(() => change(v)),
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.keyboard_rounded, color: mint),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Twin Keys',
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600),
+                ),
+              ),
+              FilledButton(onPressed: settings, child: const Text('Done')),
+            ],
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                if (warning != null)
+                  Text(warning!, style: const TextStyle(color: Colors.orange)),
+                slider('Opacity', o.opacity, 0, 100, '%', (v) => o.opacity = v),
+                if (o.opacity == 0)
+                  const Text(
+                    'Right-click the tray icon to restore visibility.',
+                    style: TextStyle(color: mint),
+                  ),
+                slider('Key size', o.unit, 34, 90, ' px', (v) => o.unit = v),
+                slider(
+                  'Key padding',
+                  o.padding,
+                  0,
+                  8,
+                  ' px',
+                  (v) => o.padding = v,
+                ),
+                toggle('Uniform 1U keys', o.uniform, (v) => o.uniform = v),
+                const Divider(),
+                slider(
+                  'Hold delay',
+                  o.delay,
+                  150,
+                  1000,
+                  ' ms',
+                  (v) => o.delay = v,
+                ),
+                slider(
+                  'Repeat every',
+                  o.interval,
+                  25,
+                  300,
+                  ' ms',
+                  (v) => o.interval = v,
+                ),
+                toggle('Key sound', o.sound, (v) => o.sound = v),
+                toggle(
+                  'Controller vibration',
+                  o.vibration,
+                  (v) => o.vibration = v,
+                ),
+                const Divider(),
+                Row(
+                  children: [
+                    const Expanded(child: Text('Show or hide')),
+                    DropdownButton<int>(
+                      value: o.shortcut,
+                      menuMaxHeight: 250,
+                      items: [
+                        const DropdownMenuItem(value: 0, child: Text('Off')),
+                        for (int k = 65; k <= 90; k++)
+                          DropdownMenuItem(
+                            value: k,
+                            child: Text(
+                              'Ctrl + Alt + ${String.fromCharCode(k)}',
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => shortcut(v!),
+                    ),
+                  ],
+                ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => setState(() {
+                        o.positions[0] = const Offset(0, 1);
+                        o.positions[1] = const Offset(1, 1);
+                      }),
+                      icon: const Icon(Icons.restore),
+                      label: const Text('Reset positions'),
+                    ),
+                    TextButton(
+                      onPressed: () => bridge.invokeMethod('exit'),
+                      child: const Text('Exit Twin Keys'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
