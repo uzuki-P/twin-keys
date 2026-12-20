@@ -2,7 +2,7 @@
 
 A split touchscreen keyboard for Windows handhelds like the ROG Ally. Move each half within thumb reach and keep the middle of your screen free. Tapping a key sends input to the app you’re using.
 
-**[Download Twin Keys for Windows x64](https://github.com/uzuki-P/twin_keys/releases/latest/download/TwinKeys-Setup.exe)** · [Releases and checksums](https://github.com/uzuki-P/twin_keys/releases) · [Windows builds](https://github.com/uzuki-P/twin_keys/actions/workflows/windows-exe.yml)
+**[Download Twin Keys for Windows x64](https://github.com/uzuki-P/twin-keys/releases/latest/download/TwinKeys-Setup.exe)** · [Releases and checksums](https://github.com/uzuki-P/twin-keys/releases) · [Windows builds](https://github.com/uzuki-P/twin-keys/actions/workflows/windows-exe.yml)
 
 The installer link becomes available with the first GitHub release.
 
@@ -19,7 +19,7 @@ The installer link becomes available with the first GitHub release.
 
 | Setting | What you can change |
 | --- | --- |
-| Layout | Adjust key size and padding. Enable **Uniform 1U keys** to give wide keys like Space the same width as letters. |
+| Layout | Adjust key size and padding. Set individual key widths in **Layouts**. |
 | Appearance | Choose Light, Dark, or Auto. Preview opacity over the desktop and turn off character popups for sensitive input. |
 | Key repeat | Set how long to hold a key before it repeats and the interval between repeats. |
 | Feedback | Adjust key sound volume and vibration strength independently. Vibration uses the first XInput controller. |
@@ -42,12 +42,13 @@ Turning Raw off, hiding the keyboard or opening Settings releases held modifiers
 ## Custom layouts
 
 1. Open **Settings → Layouts** and choose **New** to copy the selected layout.
-2. Tap a key on either panel. Choose a replacement, select **Insert** to add a key after it, or tap the trash icon to remove it.
-3. Select **Save** to use the new layout. Pick **Standard** at any time to return to the built-in keyboard.
+2. Tap a key on either panel. Adjust **Width** in 0.25U steps from 0.75U up to 3U, depending on space in the row. One unit equals the key height. Keys set to **Auto** share the remaining space in proportion to their usual widths, keeping the arrow cluster aligned when space permits.
+3. Choose a replacement, select **Insert** to add a key after it, or tap the trash icon to remove it.
+4. Select **Save** to use the new layout. Pick **Standard** at any time to return to the built-in keyboard.
 
 Each half has five rows. Each row needs at least one key and can hold up to seven keys on the left or nine on the right. Custom keys use the available letters, digits, symbols, modifiers, navigation keys and F1 through F12.
 
-**Export** saves the selected layout as a JSON file. **Import** adds a separate copy and leaves existing layouts intact. Files contain the layout name and key rows. Your Windows startup, shortcut and feedback settings stay on your device.
+**Export** saves the selected layout as a JSON file. **Import** adds a separate copy and leaves existing layouts intact. Files contain the layout name, key rows and widths. Your Windows startup, shortcut and feedback settings stay on your device.
 
 ## Typing tips
 

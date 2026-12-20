@@ -36,13 +36,22 @@ class Options {
   bool popups = true;
   double strength = 35, volume = 100;
   double opacity = 100, padding = 2, unit = 54, delay = 420, interval = 65;
-  bool uniform = false, sound = false, vibration = false;
+  bool sound = false, vibration = false;
   final layouts = <KeyLayout>[];
   int selectedLayout = -1;
   KeyLayout? get layout => selectedLayout < 0 ? null : layouts[selectedLayout];
 
   int shortcut = 75;
   final positions = [const Offset(0, 1), const Offset(1, 1)];
+
+  String uniqueName(String base) {
+    var name = base;
+    var index = 2;
+    while (layouts.any((layout) => layout.name == name)) {
+      name = '${base.substring(0, base.length.clamp(0, 30))} ${index++}';
+    }
+    return name;
+  }
 
   static File? get file {
     final dir = Platform.environment['LOCALAPPDATA'];
@@ -92,7 +101,21 @@ class Options {
           }
         }
       }
-      o.uniform = m['uniform'] == true;
+      if (m['uniform'] == true) {
+        if (o.layout == null) {
+          final legacy = KeyLayout.standard(o.uniqueName('1U'));
+          legacy.panels[1].last = 'Space Alt Ctrl ← ↓ →'.split(' ');
+          o.selectedLayout = o.layouts.length;
+          o.layouts.add(legacy);
+        }
+        for (final layout in o.layouts) {
+          for (final side in layout.widths) {
+            for (final row in side) {
+              row.fillRange(0, row.length, 1.0);
+            }
+          }
+        }
+      }
       o.sound = m['sound'] == true;
       o.vibration = m['vibration'] == true;
       for (int i = 0; i < 2; i++) {
@@ -125,7 +148,6 @@ class Options {
     'unit': unit,
     'delay': delay,
     'interval': interval,
-    'uniform': uniform,
     'layouts': layouts,
     'selectedLayout': selectedLayout,
     'sound': sound,

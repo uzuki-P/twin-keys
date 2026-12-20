@@ -82,7 +82,7 @@ void main() {
   testWidgets('Panels move independently and 1U makes Space letter-sized', (
     tester,
   ) async {
-    final options = Options()..uniform = true;
+    final options = Options.load('{"uniform":true}');
     await tester.pumpWidget(TwinKeys(options: options));
     final left = find.text('a'), right = find.text('p');
     final start = tester.getCenter(left), fixed = tester.getCenter(right);
@@ -279,9 +279,7 @@ void main() {
     (tester) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final o = Options()
-        ..uniform = true
-        ..unit = 90;
+      final o = Options.load('{"uniform":true}')..unit = 90;
       await tester.pumpWidget(TwinKeys(options: o));
       await tester.tap(find.byTooltip('Settings').first);
       for (final size in [
@@ -331,6 +329,7 @@ void main() {
     await tester.tap(find.byTooltip('Settings').first);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Controller vibration'), 120);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Controller vibration'));
     await tester.pumpAndSettle();
     expect(sent.last, [0, 35]);
@@ -711,7 +710,7 @@ void main() {
       r('←'),
       tester.getRect(find.byIcon(Icons.arrow_downward)),
     ];
-    o.layouts.add(KeyLayout.standard('Custom', false));
+    o.layouts.add(KeyLayout.standard('Custom'));
     o.selectedLayout = 0;
     await tester.pumpWidget(TwinKeys(key: UniqueKey(), options: o));
     await tester.pumpAndSettle();
@@ -724,4 +723,32 @@ void main() {
     ];
     expect(after, before);
   });
+
+  testWidgets(
+    'Resizing Space and Q preserves arrow alignment and Tab proportions',
+    (tester) async {
+      final layout = KeyLayout.standard('Custom');
+      layout.widths[1][4][0] = 2.5;
+      layout.widths[0][1][1] = 1.25;
+      final o = Options()
+        ..layouts.add(layout)
+        ..selectedLayout = 0;
+      await tester.pumpWidget(TwinKeys(options: o));
+      expect(
+        tester.getCenter(find.byIcon(Icons.arrow_downward)).dx,
+        closeTo(tester.getCenter(find.byIcon(Icons.arrow_upward)).dx, .01),
+      );
+      double width(String t) => tester
+          .getSize(
+            find
+                .ancestor(
+                  of: find.text(t),
+                  matching: find.byType(AnimatedContainer),
+                )
+                .first,
+          )
+          .width;
+      expect(width('Tab'), greaterThan(width('w') * 1.4));
+    },
+  );
 }

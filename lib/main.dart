@@ -469,16 +469,26 @@ class _BoardState extends State<Board> {
 
   Widget panel(int i, double unit, Offset origin, ValueChanged<Offset> move) {
     final accent = i == 0 ? mint : lilac;
-    final standard = [
-      for (final row in panelRows(i, o.uniform)) row.split(' '),
-    ];
-    final keys = (layouts.draft ?? o.layout)?.panels[i] ?? standard;
-    bool fixedSlot(int r, int k) {
-      // Reserve the original arrow cluster only where it still fits.
-      if (i != 1 || keys[r].length != standard[r].length) return false;
-      final key = keys[r][k];
-      return key == standard[r][k] &&
-          const {'←', '↑', '↓', '→', 'Shift', 'Ctrl'}.contains(key);
+    final standard = [for (final row in rows[i]) row.split(' ')];
+    final layout = layouts.draft ?? o.layout;
+    final keys = layout?.panels[i] ?? standard;
+    Widget keyRow(int r, List<String> row) {
+      final widths = rowWidths(i, row, standard[r], layout?.widths[i][r]);
+      return SizedBox(
+        height: unit,
+        child: Row(
+          mainAxisAlignment: i == 0
+              ? MainAxisAlignment.start
+              : MainAxisAlignment.end,
+          children: [
+            for (final (k, key) in row.indexed)
+              SizedBox(
+                width: unit * widths[k],
+                child: customCap(i, r, k, key, accent, unit),
+              ),
+          ],
+        ),
+      );
     }
 
     return Padding(
@@ -569,28 +579,7 @@ class _BoardState extends State<Board> {
               ],
             ),
           ),
-          for (final (r, row) in keys.indexed)
-            SizedBox(
-              height: unit,
-              child: Row(
-                mainAxisAlignment: i == 0
-                    ? MainAxisAlignment.start
-                    : MainAxisAlignment.end,
-                children: [
-                  for (final (k, key) in row.indexed)
-                    if (o.uniform || fixedSlot(r, k))
-                      SizedBox(
-                        width: !o.uniform && key == 'Shift' ? unit * 2 : unit,
-                        child: customCap(i, r, k, key, accent, unit),
-                      )
-                    else
-                      Expanded(
-                        flex: (units(key) * 2).round(),
-                        child: customCap(i, r, k, key, accent, unit),
-                      ),
-                ],
-              ),
-            ),
+          for (final (r, row) in keys.indexed) keyRow(r, row),
         ],
       ),
     );
@@ -921,7 +910,6 @@ class _BoardState extends State<Board> {
                   ' px',
                   (v) => o.padding = v,
                 ),
-                toggle('Uniform 1U keys', o.uniform, (v) => o.uniform = v),
                 const Divider(height: 24),
                 slider(
                   'Hold delay',

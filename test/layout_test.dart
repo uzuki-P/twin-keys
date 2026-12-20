@@ -9,7 +9,7 @@ void main() {
   test(
     'Validate layout file before applying unsupported keys and oversized rows',
     () {
-      final original = KeyLayout.standard('My layout', false);
+      final original = KeyLayout.standard('My layout');
       for (final name in ['a\u202eb', 'a\x7fb', 'a\u2066b']) {
         expect(
           () => KeyLayout.parse(original.copy(name).toJson()),
@@ -28,6 +28,31 @@ void main() {
       expect(() => KeyLayout.parse({'version': 3}), throwsFormatException);
     },
   );
+
+  test('Migration avoids duplicate 1U names', () {
+    final o = Options()..layouts.add(KeyLayout.standard('1U'));
+    final migrated = Options.load(
+      o.snapshot().replaceFirst('{', '{"uniform":true,'),
+    );
+    expect(migrated.layout!.name, '1U 2');
+  });
+
+  test('Legacy layouts and width constraints', () {
+    final layout = KeyLayout.standard('Test');
+    final old = layout.toJson()
+      ..remove('widths')
+      ..['version'] = 1;
+    expect(KeyLayout.parse(old).widths[0][0].first, isNull);
+    final copy = layout.copy('Copy');
+    for (final width in [.5, 1.1, 2.75, double.infinity]) {
+      copy.widths[0][0][0] = width;
+      expect(() => KeyLayout.parse(copy.toJson()), throwsFormatException);
+    }
+    expect(layout.widths[0][0].first, isNull);
+    final migrated = Options.load('{"uniform":true}');
+    expect(Options.load(migrated.snapshot()).layout!.widths[1][4].last, 1);
+    expect(migrated.snapshot(), isNot(contains('uniform')));
+  });
 
   testWidgets('Edit keys, export, import and switch to the standard layout', (
     tester,
@@ -60,6 +85,13 @@ void main() {
     await tap(find.text('Layouts'));
     await tap(find.text('New'));
     await tap(find.byKey(const ValueKey('slot-0-1-1')));
+    final slot = find.byKey(const ValueKey('slot-0-1-1'));
+    final unit = tester.getSize(slot).height;
+    await tap(find.byType(Slider));
+    expect(tester.getSize(slot).width, closeTo(unit * 1.75, .01));
+    await tap(find.byTooltip('Reset width to Auto'));
+    expect(find.text('Auto'), findsOneWidget);
+    await tap(find.byType(Slider));
     await tap(find.byKey(const ValueKey('choose-A')));
     await tap(find.text('Insert'));
     await tap(find.byKey(const ValueKey('choose-B')));
@@ -72,6 +104,8 @@ void main() {
     expect(options.layouts.length, 2);
     expect(options.layout!.name, 'Custom 2');
     final saved = Options.load(options.snapshot());
+    expect(saved.layout!.widths[0][1][1], 1.75);
+    expect(saved.layout!.widths[0][1][2], isNull);
     expect(saved.layout!.panels, options.layout!.panels);
     file.writeAsStringSync('{"bad":true}');
     await tap(find.text('Import'));

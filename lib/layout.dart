@@ -1,11 +1,3 @@
-Iterable<String> panelRows(int side, bool uniform) sync* {
-  yield* rows[side];
-  if (side == 1) {
-    // The key after the arrow cluster balances the extra width of right Shift.
-    yield uniform ? 'Space Alt Ctrl ← ↓ →' : 'Space Alt ← ↓ → Ctrl';
-  }
-}
-
 const rows = [
   [
     'Esc ` 1 2 3 4 5',
@@ -19,6 +11,7 @@ const rows = [
     'Y U I O P [ ] \\ Del',
     "H J K L ; ' Enter",
     'N M , . / ↑ Shift',
+    'Space Alt ← ↓ → Ctrl',
   ],
 ];
 

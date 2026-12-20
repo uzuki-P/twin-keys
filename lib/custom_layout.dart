@@ -12,31 +12,58 @@ final availableKeys = [
 ];
 
 class KeyLayout {
-  KeyLayout(this.name, this.panels);
+  KeyLayout(this.name, this.panels)
+    : widths = [
+        for (final side in panels)
+          [
+            for (final row in side)
+              List<double?>.filled(row.length, null, growable: true),
+          ],
+      ];
   final String name;
   final List<List<List<String>>> panels;
+  final List<List<List<double?>>> widths;
+  static const minWidth = .75;
+  static const maxWidth = 3.0;
 
-  factory KeyLayout.standard(String name, bool uniform) => KeyLayout(name, [
-    for (final side in [0, 1])
-      [for (final row in panelRows(side, uniform)) row.split(' ')],
+  factory KeyLayout.standard(String name) => KeyLayout(name, [
+    for (final side in rows) [for (final row in side) row.split(' ')],
   ]);
 
-  KeyLayout copy(String title) => KeyLayout(title, [
-    for (final panel in panels)
-      [
-        for (final row in panel) [...row],
-      ],
-  ]);
+  KeyLayout copy(String title) {
+    final result = KeyLayout(title, [
+      for (final panel in panels)
+        [
+          for (final row in panel) [...row],
+        ],
+    ]);
+    for (final (i, side) in widths.indexed) {
+      for (final (r, row) in side.indexed) {
+        result.widths[i][r] = [...row];
+      }
+    }
+    return result;
+  }
+
+  double limit(int side, int row, int column) {
+    final values = widths[side][row];
+    double space = side == 0 ? 7 : 9;
+    for (final (index, value) in values.indexed) {
+      if (index != column) space -= value ?? minWidth;
+    }
+    return space.clamp(0.0, maxWidth);
+  }
 
   Map<String, Object> toJson() => {
-    'version': 1,
+    'version': 2,
     'name': name,
     'panels': panels,
+    'widths': widths,
   };
 
   factory KeyLayout.parse(Object? data) {
     const invalid = FormatException('Invalid Twin Keys layout');
-    if (data is! Map || data['version'] != 1) throw invalid;
+    if (data is! Map || !const {1, 2}.contains(data['version'])) throw invalid;
     final name = data['name'];
     final sides = data['panels'];
     if (name is! String ||
@@ -66,7 +93,27 @@ class KeyLayout {
       }
       panels.add(rows);
     }
-    return KeyLayout(name.trim(), panels);
+    final layout = KeyLayout(name.trim(), panels);
+    if (data['version'] == 1) return layout;
+    final widths = data['widths'];
+    if (widths is! List || widths.length != 2) throw invalid;
+    for (final (i, side) in widths.indexed) {
+      if (side is! List || side.length != 5) throw invalid;
+      for (final (r, row) in side.indexed) {
+        if (row is! List || row.length != panels[i][r].length) throw invalid;
+        for (final (k, value) in row.indexed) {
+          if (value == null) continue;
+          if (value is! num ||
+              value < minWidth ||
+              value > layout.limit(i, r, k) ||
+              value % .25 != 0) {
+            throw invalid;
+          }
+          layout.widths[i][r][k] = value.toDouble();
+        }
+      }
+    }
+    return layout;
   }
 
   static KeyLayout read(File file) {
@@ -77,4 +124,47 @@ class KeyLayout {
   void write(File file) => file.writeAsStringSync(
     const JsonEncoder.withIndent('  ').convert(toJson()),
   );
+}
+
+List<double> rowWidths(
+  int side,
+  List<String> row,
+  List<String> standard,
+  List<double?>? overrides,
+) {
+  final widths = overrides?.toList() ?? List<double?>.filled(row.length, null);
+  final auto = [
+    for (int k = 0; k < row.length; k++)
+      if (widths[k] == null) k,
+  ];
+  var remaining =
+      (side == 0 ? 7.0 : 9.0) -
+      widths.whereType<double>().fold<double>(0, (a, b) => a + b);
+  // Anchor the right edge of the arrow cluster while leaving room for every key.
+  if (side == 1 && row.length == standard.length) {
+    for (int k = row.length - 1; k >= 0; k--) {
+      final key = row[k];
+      if (widths[k] != null ||
+          key != standard[k] ||
+          !const {'←', '↑', '↓', '→', 'Shift', 'Ctrl'}.contains(key)) {
+        continue;
+      }
+      if (remaining - units(key) < (auto.length - 1) * KeyLayout.minWidth) {
+        continue;
+      }
+      widths[k] = units(key);
+      remaining -= units(key);
+      auto.remove(k);
+    }
+  }
+  // Allocate narrow keys first so the larger ones absorb any minimum-width adjustment.
+  auto.sort((a, b) => units(row[a]).compareTo(units(row[b])));
+  var weight = auto.fold<double>(0, (sum, k) => sum + units(row[k]));
+  for (final k in auto) {
+    final share = remaining * units(row[k]) / weight;
+    widths[k] = share < KeyLayout.minWidth ? KeyLayout.minWidth : share;
+    remaining -= widths[k]!;
+    weight -= units(row[k]);
+  }
+  return widths.cast<double>();
 }

@@ -18,15 +18,6 @@ class _Layouts {
 }
 
 extension _LayoutControls on _BoardState {
-  String uniqueName(String base) {
-    var name = base;
-    var index = 2;
-    while (o.layouts.any((layout) => layout.name == name)) {
-      name = '${base.substring(0, min(30, base.length))} ${index++}';
-    }
-    return name;
-  }
-
   Future<void> transferLayout({bool export = false}) async {
     if (layouts.busy) return;
     refreshLayouts(() {
@@ -38,13 +29,15 @@ extension _LayoutControls on _BoardState {
       if (!mounted || path == null) return;
       final file = File(path);
       if (export) {
-        (o.layout ?? KeyLayout.standard('Standard', o.uniform)).write(file);
+        (o.layout ?? KeyLayout.standard('Standard')).write(file);
         layouts.message = 'Layout exported.';
       } else {
         final imported = KeyLayout.read(file);
         o.layouts.add(
           imported.copy(
-            uniqueName(imported.name == 'Standard' ? 'Custom' : imported.name),
+            o.uniqueName(
+              imported.name == 'Standard' ? 'Custom' : imported.name,
+            ),
           ),
         );
         o.selectedLayout = o.layouts.length - 1;
@@ -97,6 +90,7 @@ extension _LayoutControls on _BoardState {
     final draft = layouts.draft;
     final slot = layouts.slot;
     final row = slot == null ? null : draft!.panels[slot.$1][slot.$2];
+    final widths = slot == null ? null : draft!.widths[slot.$1][slot.$2];
     void select(int index) {
       cancel();
       refreshLayouts(() {
@@ -161,10 +155,9 @@ extension _LayoutControls on _BoardState {
                         onPressed: () {
                           cancel();
                           refreshLayouts(() {
-                            final name = uniqueName('Custom');
+                            final name = o.uniqueName('Custom');
                             layouts.edit(
-                              o.layout?.copy(name) ??
-                                  KeyLayout.standard(name, o.uniform),
+                              o.layout?.copy(name) ?? KeyLayout.standard(name),
                             );
                           });
                         },
@@ -248,11 +241,11 @@ extension _LayoutControls on _BoardState {
                                 ],
                               ),
                       ),
-                ] else if (slot == null || row == null)
+                ] else if (slot == null || row == null || widths == null)
                   const Padding(
                     padding: EdgeInsets.all(12),
                     child: Text(
-                      'Tap a key on either panel to replace it, insert a key after it or remove it.',
+                      'Tap a key on either panel to resize or replace it, insert a key after it or remove it.',
                     ),
                   )
                 else ...[
@@ -276,7 +269,10 @@ extension _LayoutControls on _BoardState {
                       ChoiceChip(
                         label: const Text('Insert'),
                         selected: layouts.insert,
-                        onSelected: row.length >= (slot.$1 == 0 ? 7 : 9)
+                        onSelected:
+                            row.length >= (slot.$1 == 0 ? 7 : 9) ||
+                                draft.limit(slot.$1, slot.$2, -1) <
+                                    KeyLayout.minWidth
                             ? null
                             : (_) =>
                                   refreshLayouts(() => layouts.insert = true),
@@ -288,11 +284,58 @@ extension _LayoutControls on _BoardState {
                             ? null
                             : () => refreshLayouts(() {
                                 row.removeAt(slot.$3);
+                                widths.removeAt(slot.$3);
                                 layouts.slot = null;
                               }),
                       ),
                     ],
                   ),
+                  if (!layouts.insert)
+                    Row(
+                      children: [
+                        const Text('Width'),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Slider(
+                            // The first stop restores automatic sizing.
+                            min: .5,
+                            max: draft.limit(slot.$1, slot.$2, slot.$3),
+                            divisions:
+                                ((draft.limit(slot.$1, slot.$2, slot.$3) - .5) *
+                                        4)
+                                    .round(),
+                            value: widths[slot.$3] ?? .5,
+                            semanticFormatterCallback: (v) =>
+                                v < KeyLayout.minWidth ? 'Auto' : '${v}U',
+                            onChanged: (value) => refreshLayouts(
+                              () => widths[slot.$3] = value < KeyLayout.minWidth
+                                  ? null
+                                  : value,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 64,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              widths[slot.$3] == null
+                                  ? 'Auto'
+                                  : '${widths[slot.$3]}U',
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Reset width to Auto',
+                          icon: const Icon(Icons.restart_alt),
+                          onPressed: widths[slot.$3] == null
+                              ? null
+                              : () => refreshLayouts(
+                                  () => widths[slot.$3] = null,
+                                ),
+                        ),
+                      ],
+                    ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 5,
@@ -309,6 +352,7 @@ extension _LayoutControls on _BoardState {
                           onPressed: () => refreshLayouts(() {
                             if (layouts.insert) {
                               row.insert(slot.$3 + 1, key);
+                              widths.insert(slot.$3 + 1, null);
                               layouts.slot = (slot.$1, slot.$2, slot.$3 + 1);
                               layouts.insert = false;
                             } else {
