@@ -44,19 +44,19 @@ class _BoardState extends State<Board> {
   Color get base => light ? const Color(0xffe4e9f1) : const Color(0xff14171f);
   Color get mint => light ? const Color(0xff00695e) : const Color(0xff6cead4);
   Color get lilac => light ? const Color(0xff6641af) : const Color(0xffc4aeff);
-  Color get themeAccent => switch (o.keyboardTheme) {
-    KeyboardTheme.neon => const Color(0xff20e7ff),
-    KeyboardTheme.pastel => const Color(0xfff39acb),
-    KeyboardTheme.retro => const Color(0xfff06420),
-    KeyboardTheme.monochrome => const Color(0xfff3eee1),
-    KeyboardTheme.gaming => const Color(0xffff23c8),
+  Color get themePrimary => switch (o.keyboardTheme) {
+    KeyboardTheme.neon => const Color(0xff00f5d4),
+    KeyboardTheme.pastel => const Color(0xffe88cff),
+    KeyboardTheme.retro => const Color(0xffe08a4b),
+    KeyboardTheme.monochrome => light ? const Color(0xff52606d) : const Color(0xffd8dee9),
+    KeyboardTheme.gaming => const Color(0xffff3d81),
   };
   Color get themeSecondary => switch (o.keyboardTheme) {
-    KeyboardTheme.neon => const Color(0xffa747ff),
-    KeyboardTheme.pastel => const Color(0xffb8a7f4),
-    KeyboardTheme.retro => const Color(0xffd8b982),
-    KeyboardTheme.monochrome => const Color(0xff9298a6),
-    KeyboardTheme.gaming => const Color(0xff6d32ff),
+    KeyboardTheme.neon => const Color(0xff7b61ff),
+    KeyboardTheme.pastel => const Color(0xff8ed6ff),
+    KeyboardTheme.retro => const Color(0xff3f7cac),
+    KeyboardTheme.monochrome => light ? const Color(0xff7b8794) : const Color(0xff9aa5b1),
+    KeyboardTheme.gaming => const Color(0xff7c4dff),
   };
   final previews = <int, ({Rect rect, String label, Color color})>{};
   final dismissals = <int, Timer>{};
@@ -103,6 +103,7 @@ class _BoardState extends State<Board> {
   final layouts = _Layouts();
   void refreshLayouts(VoidCallback action) => setState(action);
   final nativeHolds = <int>{};
+  final soundVariation = Random();
   final latched = <String>{};
   final pointers = <int, String>{};
   final repeats = <int, Timer>{};
@@ -237,6 +238,8 @@ class _BoardState extends State<Board> {
       Int32List.fromList([
         o.sound && !vibrationOnly ? o.volume.round() : 0,
         o.vibration && !soundOnly ? o.strength.round() : 0,
+        o.soundProfile.index,
+        soundVariation.nextInt(9) - 4,
         ...chord,
       ]),
     );
@@ -340,15 +343,16 @@ class _BoardState extends State<Board> {
     };
     final screen = MediaQuery.sizeOf(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final widthLimits = [o.maxWidthLeft, o.maxWidthRight];
-    final scaleLimits = <double>[
-      o.unit,
-      (screen.width - 56) / 16,
-      (screen.height - (editing ? 284 : 74)) / 5,
-      for (final (i, maximum) in widthLimits.indexed)
-        if (maximum > 0) (maximum - 16) / (7 + i * 2),
+    final panelCap = [
+      for (int i = 0; i < 2; i++)
+        o.maxPanelWidths[i] > 0
+            ? (o.maxPanelWidths[i] - 16) / (7 + i * 2)
+            : double.infinity,
     ];
-    final unit = scaleLimits.reduce(min).clamp(1.0, 90.0);
+    final unit = min(
+      min(o.unit, panelCap.reduce(min)),
+      min((screen.width - 56) / 16, (screen.height - (editing ? 284 : 74)) / 5),
+    ).clamp(1.0, 90.0);
     final area = Offset.zero & screen;
     final rects = [
       for (int i = 0; i < 2; i++)
@@ -488,7 +492,7 @@ class _BoardState extends State<Board> {
   }
 
   Widget panel(int i, double unit, Offset origin, ValueChanged<Offset> move) {
-    final accent = i == 0 ? themeAccent : themeSecondary;
+    final accent = i == 0 ? themePrimary : themeSecondary;
     final style = BoardThemeStyle.forTheme(o.keyboardTheme, i);
     final standard = [for (final row in rows[i]) row.split(' ')];
     final layout = layouts.draft ?? o.layout;
@@ -864,34 +868,6 @@ class _BoardState extends State<Board> {
             onChanged: (v) => setState(() => change(v)),
           ),
         );
-    Widget widthPicker(
-      String name,
-      double value,
-      ValueChanged<double> change,
-    ) => SizedBox(
-      height: 52,
-      child: Row(
-        children: [
-          SizedBox(width: 108, child: Text(name)),
-          const Spacer(),
-          DropdownButton<double>(
-            value: value,
-            underline: const SizedBox.shrink(),
-            items: const [0, 420, 480, 540, 600, 720]
-                .map(
-                  (width) => DropdownMenuItem<double>(
-                    value: width.toDouble(),
-                    child: Text(width == 0 ? 'Auto' : '$width px'),
-                  ),
-                )
-                .toList(),
-            onChanged: (next) {
-              if (next != null) setState(() => change(next));
-            },
-          ),
-        ],
-      ),
-    );
     if (layouts.open) return layoutEditor();
     if (choosingShortcut) {
       return Padding(
@@ -1040,15 +1016,12 @@ class _BoardState extends State<Board> {
                   onSelectionChanged: (v) =>
                       setState(() => o.appearance = v.single),
                 ),
-                const SizedBox(height: 12),
-                Text(
+                const SizedBox(height: 14),
+                const Text(
                   'Keyboard theme',
-                  style: TextStyle(
-                    color: themeAccent,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -1059,8 +1032,6 @@ class _BoardState extends State<Board> {
                           theme.name[0].toUpperCase() + theme.name.substring(1),
                         ),
                         selected: o.keyboardTheme == theme,
-                        selectedColor: themeAccent.withValues(alpha: .28),
-                        side: BorderSide(color: themeAccent.withValues(alpha: .5)),
                         onSelected: (_) => setState(() => o.keyboardTheme = theme),
                       ),
                   ],
@@ -1076,12 +1047,6 @@ class _BoardState extends State<Board> {
                     ),
                   ),
                 slider('Key size', o.unit, 34, 90, ' px', (v) => o.unit = v),
-                widthPicker('Left max width', o.maxWidthLeft, (v) {
-                  o.maxWidthLeft = v;
-                }),
-                widthPicker('Right max width', o.maxWidthRight, (v) {
-                  o.maxWidthRight = v;
-                }),
                 slider(
                   'Key padding',
                   o.padding,
@@ -1090,6 +1055,39 @@ class _BoardState extends State<Board> {
                   ' px',
                   (v) => o.padding = v,
                 ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Maximum keyboard width',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                for (int side = 0; side < 2; side++) ...[
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 92,
+                        child: Text(side == 0 ? 'Left' : 'Right'),
+                      ),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 5,
+                          runSpacing: 5,
+                          children: [
+                            for (final width in [0.0, 360.0, 420.0, 480.0, 540.0, 600.0])
+                              ChoiceChip(
+                                label: Text(width == 0 ? 'Auto' : '${width.round()}'),
+                                selected: o.maxPanelWidths[side] == width,
+                                onSelected: (_) => setState(
+                                  () => o.maxPanelWidths[side] = width,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (side == 0) const SizedBox(height: 8),
+                ],
                 const Divider(height: 24),
                 slider(
                   'Hold delay',
@@ -1111,15 +1109,40 @@ class _BoardState extends State<Board> {
                 toggle('Key popups', o.popups, (v) => o.popups = v),
                 toggle('Key sound', o.sound, (v) => o.sound = v),
                 if (o.sound)
-                  slider(
-                    'Volume',
-                    o.volume,
-                    0,
-                    100,
-                    '%',
-                    (v) => o.volume = v,
-                    onEnd: () => emit([], soundOnly: true),
-                  ),
+                  ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Sound profile',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final profile in SoundProfile.values)
+                          ChoiceChip(
+                            label: Text(
+                              profile.name[0].toUpperCase() +
+                                  profile.name.substring(1),
+                            ),
+                            selected: o.soundProfile == profile,
+                            onSelected: (_) => setState(
+                              () => o.soundProfile = profile,
+                            ),
+                          ),
+                      ],
+                    ),
+                    slider(
+                      'Volume',
+                      o.volume,
+                      0,
+                      100,
+                      '%',
+                      (v) => o.volume = v,
+                      onEnd: () => emit([], soundOnly: true),
+                    ),
+                  ],
                 toggle('Controller vibration', o.vibration, (v) {
                   o.vibration = v;
                   if (v) emit([], vibrationOnly: true);

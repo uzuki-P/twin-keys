@@ -81,12 +81,17 @@ bool StartupBlocked() {
          bytes >= sizeof(DWORD) && (approval[0] == 3 || approval[0] == 7);
 }
 
-void PlayClick(int volume) {
+void PlayClick(int volume, int profile, int variation) {
   static std::vector<char> audio;
-  static int gain = -1;
-  if (gain != volume) {
+  static int cached_volume = -1;
+  static int cached_profile = -1;
+  static int cached_variation = 1000;
+  profile = std::clamp(profile, 0, 5);
+  variation = std::clamp(variation, -4, 4);
+  if (cached_volume != volume || cached_profile != profile ||
+      cached_variation != variation) {
     auto module = GetModuleHandle(nullptr);
-    auto resource = FindResource(module, MAKEINTRESOURCE(102), L"WAVE");
+    auto resource = FindResource(module, MAKEINTRESOURCE(102 + profile), L"WAVE");
     auto bytes = SizeofResource(module, resource);
     auto wav = static_cast<const char*>(LockResource(LoadResource(module, resource)));
     // tap.wav is mono 16-bit PCM with a standard 44-byte header.
@@ -96,10 +101,13 @@ void PlayClick(int volume) {
     for (size_t pos = 44; pos + 1 < bytes; pos += 2) {
       int16_t sample;
       memcpy(&sample, wav + pos, 2);
-      sample = static_cast<int16_t>(sample * volume / 100);
+      const int varied_volume = std::clamp(volume + variation, 0, 100);
+      sample = static_cast<int16_t>(sample * varied_volume / 100);
       memcpy(audio.data() + pos, &sample, 2);
     }
-    gain = volume;
+    cached_volume = volume;
+    cached_profile = profile;
+    cached_variation = variation;
   }
   PlaySound(reinterpret_cast<LPCWSTR>(audio.data()), nullptr,
             SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
@@ -242,11 +250,13 @@ bool FlutterWindow::OnCreate() {
             events.push_back(KeyEvent(key, up));
           }
         };
-        for (size_t i = 2; i < a.size(); ++i) append(a[i], false);
-        for (size_t i = a.size(); i > 2; --i) append(a[i-1], true);
+        const int sound_profile = a.size() > 2 ? static_cast<int>(a[2]) : 0;
+        const int sound_variation = a.size() > 3 ? static_cast<int>(a[3]) : 0;
+        for (size_t i = 4; i < a.size(); ++i) append(a[i], false);
+        for (size_t i = a.size(); i > 4; --i) append(a[i-1], true);
         UINT count = static_cast<UINT>(events.size());
         bool sent = count == 0 || SendInput(count, events.data(), sizeof(INPUT)) == count;
-        if (a[0]) PlayClick(a[0]);
+        if (a[0]) PlayClick(a[0], sound_profile, sound_variation);
         if (a[1]) {
           const auto power = static_cast<WORD>(65535 * a[1] / 100);
           XINPUT_VIBRATION pulse{static_cast<WORD>(power * 83 / 100), power};

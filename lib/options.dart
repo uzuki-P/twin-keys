@@ -5,7 +5,10 @@ import 'dart:ui';
 import 'custom_layout.dart';
 
 enum Appearance { auto, light, dark }
+
 enum KeyboardTheme { neon, pastel, retro, monochrome, gaming }
+
+enum SoundProfile { classic, thock, creamy, clacky, soft, pop }
 
 enum HotkeyModifier {
   ctrl('Ctrl', 2),
@@ -33,13 +36,14 @@ class Options {
         ].join(' + ');
 
   Appearance appearance = Appearance.auto;
-  KeyboardTheme keyboardTheme = KeyboardTheme.neon;
+  KeyboardTheme keyboardTheme = KeyboardTheme.monochrome;
   bool rawModifiers = false;
   bool popups = true;
   double strength = 35, volume = 100;
   double opacity = 100, padding = 2, unit = 54, delay = 420, interval = 65;
-  double maxWidthLeft = 0, maxWidthRight = 0;
+  final maxPanelWidths = [0.0, 0.0];
   bool sound = false, vibration = false;
+  SoundProfile soundProfile = SoundProfile.classic;
   final layouts = <KeyLayout>[];
   int selectedLayout = -1;
   KeyLayout? get layout => selectedLayout < 0 ? null : layouts[selectedLayout];
@@ -76,16 +80,17 @@ class Options {
         orElse: () => Appearance.auto,
       );
       o.keyboardTheme = KeyboardTheme.values.firstWhere(
-        (t) => t.name == m['keyboardTheme'] || t.name == m['themeName'],
-        orElse: () => KeyboardTheme.neon,
+        (theme) => theme.name == m['keyboardTheme'],
+        orElse: () => KeyboardTheme.monochrome,
       );
       o.opacity = read('opacity', 100, 0, 100);
       o.padding = read('padding', 2, 0, 8);
       o.unit = read('unit', 54, 34, 90);
-      o.maxWidthLeft = read('maxWidthLeft', 0, 0, 1200);
-      o.maxWidthRight = read('maxWidthRight', 0, 0, 1200);
       o.delay = read('delay', 420, 150, 1000);
       o.interval = read('interval', 65, 25, 300);
+      for (int i = 0; i < 2; i++) {
+        o.maxPanelWidths[i] = read('maxWidth$i', 0, 0, 1200);
+      }
       o.shortcut = read('shortcut', 75, 0, 90).round();
       if (o.shortcut < 65) o.shortcut = 0;
       final saved = m['modifiers'];
@@ -126,6 +131,10 @@ class Options {
         }
       }
       o.sound = m['sound'] == true;
+      o.soundProfile = SoundProfile.values.firstWhere(
+        (profile) => profile.name == m['soundProfile'],
+        orElse: () => SoundProfile.classic,
+      );
       o.vibration = m['vibration'] == true;
       for (int i = 0; i < 2; i++) {
         o.positions[i] = Offset(
@@ -156,13 +165,13 @@ class Options {
     'opacity': opacity,
     'padding': padding,
     'unit': unit,
-    'maxWidthLeft': maxWidthLeft,
-    'maxWidthRight': maxWidthRight,
     'delay': delay,
     'interval': interval,
+    for (int i = 0; i < 2; i++) 'maxWidth$i': maxPanelWidths[i],
     'layouts': layouts,
     'selectedLayout': selectedLayout,
     'sound': sound,
+    'soundProfile': soundProfile.name,
     'vibration': vibration,
     'shortcut': shortcut,
     'modifiers': hotkeyModifiers.map((v) => v.name).toList(),

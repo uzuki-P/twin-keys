@@ -120,3 +120,8 @@ END
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED
 102 WAVE "resources\\tap.wav"
+103 WAVE "resources\\thock.wav"
+104 WAVE "resources\\creamy.wav"
+105 WAVE "resources\\clacky.wav"
+106 WAVE "resources\\soft.wav"
+107 WAVE "resources\\pop.wav"

@@ -271,6 +271,10 @@ extension _LayoutControls on _BoardState {
     final slot = layouts.slot;
     final row = slot == null ? null : draft!.panels[slot.$1][slot.$2];
     final widths = slot == null ? null : draft!.widths[slot.$1][slot.$2];
+    final limit = draft?.groupLimit(layouts.selected) ?? KeyLayout.maxWidth;
+    final values = layouts.selected.map((s) => draft!.widthAt(s)).toSet();
+    final mixed = values.length > 1;
+    final current = mixed ? null : values.firstOrNull;
     final keyCounts = <String, int>{};
     if (draft != null) {
       for (final panel in draft.panels) {
@@ -281,10 +285,15 @@ extension _LayoutControls on _BoardState {
         }
       }
     }
-    final limit = draft?.groupLimit(layouts.selected) ?? KeyLayout.maxWidth;
-    final values = layouts.selected.map((s) => draft!.widthAt(s)).toSet();
-    final mixed = values.length > 1;
-    final current = mixed ? null : values.firstOrNull;
+    String? keyStatus(String key) {
+      if (draft == null || slot == null || layouts.multi) return null;
+      final count = keyCounts[key] ?? 0;
+      final selectedKey = row?[slot.$3];
+      final duplicate = count > (key == selectedKey ? 1 : 0);
+      if (duplicate) return 'Duplicate';
+      if (count == 0) return 'Missing';
+      return null;
+    }
     void select(int index) {
       cancel();
       refreshLayouts(() {
@@ -571,23 +580,17 @@ extension _LayoutControls on _BoardState {
                         for (final key in availableKeys)
                           Builder(
                             builder: (context) {
-                              final count = keyCounts[key] ?? 0;
-                              final selectedKey = row[slot.$3] == key;
-                              final status = count == 0
-                                  ? 'Missing'
-                                  : !layouts.insert && selectedKey && count == 1
-                                  ? null
-                                  : 'Duplicate';
-                              final statusColor = status == 'Missing'
-                                  ? themeAccent
-                                  : themeSecondary;
+                              final status = keyStatus(key);
+                              final statusColor = status == 'Duplicate'
+                                  ? Theme.of(context).colorScheme.error
+                                  : mint;
                               return OutlinedButton(
                                 key: ValueKey('choose-$key'),
                                 style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(52, 42),
+                                  minimumSize: const Size(60, 48),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
-                                    vertical: 3,
+                                    vertical: 4,
                                   ),
                                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 ),
@@ -611,8 +614,7 @@ extension _LayoutControls on _BoardState {
                                         style: TextStyle(
                                           color: statusColor,
                                           fontSize: 9,
-                                          fontWeight: FontWeight.w700,
-                                          height: 1,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                   ],
