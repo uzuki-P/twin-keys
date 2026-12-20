@@ -78,6 +78,8 @@ class _BoardState extends State<Board> {
   bool? startWithWindows;
   bool startupBlocked = false, trayStartup = false;
   final grabs = <int, Offset>{};
+  int? resizingPanel;
+  double resizeStartX = 0, resizeStartWidth = 0;
   bool startupBusy = false, startupError = false;
   bool showFineTuning = false;
   String? appVersion;
@@ -220,6 +222,7 @@ class _BoardState extends State<Board> {
 
   void cancel() {
     grabs.clear();
+    resizingPanel = null;
     clearPreviews();
     for (final t in repeats.values) {
       t.cancel();
@@ -361,48 +364,43 @@ class _BoardState extends State<Board> {
     final panelUnits = [
       for (int i = 0; i < 2; i++) panelWidthUnits(i, activeLayout),
     ];
+    final minUnits = [
+      for (int i = 0; i < 2; i++) minPanelWidthUnits(i, activeLayout),
+    ];
     final totalUnits = panelUnits[0] + panelUnits[1];
-    final hasFixedWidth = o.maxPanelWidths.any((w) => w > 0);
+    final totalMinUnits = minUnits[0] + minUnits[1];
+    final hasCustomWidth = o.keyWidth > 0 || o.maxPanelWidths.any((w) => w > 0);
     final maxHeightUnit = (screen.height - (editing ? 284 : 74)) / 5;
     final unit = min(
       o.unit,
-      hasFixedWidth
+      hasCustomWidth
           ? maxHeightUnit
           : min((screen.width - 56) / totalUnits, maxHeightUnit),
     ).clamp(1.0, 90.0);
     final maxTotalWidth = max(240.0, screen.width - 24);
-    final maxUnitX = max(1.0, (maxTotalWidth - 32) / totalUnits);
-    final fixedUnitCaps = [
-      for (int i = 0; i < 2; i++)
-        if (o.maxPanelWidths[i] > 0)
-          max(1.0, (o.maxPanelWidths[i] - 16) / panelUnits[i]),
+    final maxUnitX = max(1.0, (maxTotalWidth - 32) / totalMinUnits);
+    final unitX = min(o.keyWidth > 0 ? o.keyWidth : unit, maxUnitX);
+    final minPanelWidths = [
+      for (int i = 0; i < 2; i++) max(120.0, unitX * minUnits[i] + 16),
     ];
-    var unitX = min(
-      fixedUnitCaps.isEmpty ? unit : fixedUnitCaps.reduce(min),
-      maxUnitX,
-    );
     final rawWidths = [
       for (int i = 0; i < 2; i++)
         o.maxPanelWidths[i] > 0
-            ? o.maxPanelWidths[i]
-            : unitX * panelUnits[i] + 16,
+            ? max(minPanelWidths[i], o.maxPanelWidths[i])
+            : max(minPanelWidths[i], unitX * panelUnits[i] + 16),
     ];
     final totalWidth = rawWidths[0] + rawWidths[1];
-    final widthScale = totalWidth > maxTotalWidth
-        ? maxTotalWidth / totalWidth
-        : 1.0;
-    final panelWidths = [for (final w in rawWidths) max(120.0, w * widthScale)];
-    if (widthScale < 1.0) {
-      unitX = [
-        for (int i = 0; i < 2; i++)
-          max(1.0, (panelWidths[i] - 16) / panelUnits[i]),
-      ].reduce(min);
-    }
+    final panelWidths = totalWidth > maxTotalWidth
+        ? [
+            for (int i = 0; i < 2; i++)
+              max(
+                minPanelWidths[i],
+                rawWidths[i] * (maxTotalWidth / totalWidth),
+              ),
+          ]
+        : rawWidths;
     final rowTargetUnits = [
-      for (int i = 0; i < 2; i++)
-        o.maxPanelWidths[i] > 0
-            ? (panelWidths[i] - 16) / unitX
-            : panelUnits[i],
+      for (int i = 0; i < 2; i++) (panelWidths[i] - 16) / unitX,
     ];
     final area = Offset.zero & screen;
     final rects = [
@@ -484,47 +482,115 @@ class _BoardState extends State<Board> {
       ),
       child: Material(
         color: base,
-        child: Stack(
-          children: [
-            if (controls) Positioned.fromRect(rect: card, child: preferences()),
+        child: Builder(
+          builder: (context) => Stack(
+            children: [
+              if (controls)
+                Positioned.fromRect(rect: card, child: preferences(context)),
             if (visible)
               for (int i = 0; i < 2; i++)
                 Positioned.fromRect(
                   rect: rects[i],
-                  child: panel(
-                    i,
-                    unit,
-                    unitX,
-                    rowTargetUnits[i],
-                    rects[i].topLeft,
-                    (target) {
-                    if (editing) return;
-                    final r = rects[i];
-                    final dx = max(1.0, area.width - r.width - 16);
-                    final dy = max(1.0, area.height - r.height - 16);
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      panel(
+                        i,
+                        unit,
+                        unitX,
+                        rowTargetUnits[i],
+                        rects[i].topLeft,
+                        (target) {
+                          if (editing) return;
+                          final r = rects[i];
+                          final dx = max(1.0, area.width - r.width - 16);
+                          final dy = max(1.0, area.height - r.height - 16);
 
-                    final next = Offset(
-                      ((target.dx - 8) / dx).clamp(0, 1),
-                      ((target.dy - 8) / dy).clamp(0, 1),
-                    );
-                    if (!r
-                        .shift(
-                          Offset(8 + next.dx * dx, 8 + next.dy * dy) -
-                              r.topLeft,
-                        )
-                        .overlaps(rects[1 - i])) {
-                      setState(() {
-                        final other = rects[1 - i];
-                        final otherDx = max(1.0, area.width - other.width - 16);
-                        final otherDy = max(1.0, area.height - other.height - 16);
-                        o.positions[1 - i] = Offset(
-                          (other.left - 8) / otherDx,
-                          (other.top - 8) / otherDy,
-                        );
-                        o.positions[i] = next;
-                      });
-                    }
-                  }),
+                          final next = Offset(
+                            ((target.dx - 8) / dx).clamp(0, 1),
+                            ((target.dy - 8) / dy).clamp(0, 1),
+                          );
+                          if (!r
+                              .shift(
+                                Offset(8 + next.dx * dx, 8 + next.dy * dy) -
+                                    r.topLeft,
+                              )
+                              .overlaps(rects[1 - i])) {
+                            setState(() {
+                              final other = rects[1 - i];
+                              final otherDx = max(
+                                1.0,
+                                area.width - other.width - 16,
+                              );
+                              final otherDy = max(
+                                1.0,
+                                area.height - other.height - 16,
+                              );
+                              o.positions[1 - i] = Offset(
+                                (other.left - 8) / otherDx,
+                                (other.top - 8) / otherDy,
+                              );
+                              o.positions[i] = next;
+                            });
+                          }
+                        },
+                      ),
+                      if (editing && !layouts.open)
+                        Positioned(
+                          top: 0,
+                          bottom: 0,
+                          right: i == 0 ? 0 : null,
+                          left: i == 1 ? 0 : null,
+                          width: 16,
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.resizeLeftRight,
+                            child: Listener(
+                              key: ValueKey('panel-resize-$i'),
+                              behavior: HitTestBehavior.opaque,
+                              onPointerDown: (e) {
+                                resizingPanel = i;
+                                resizeStartX = e.position.dx;
+                                resizeStartWidth = panelWidths[i];
+                              },
+                              onPointerMove: (e) {
+                                if (resizingPanel != i) return;
+                                final delta = i == 0
+                                    ? e.position.dx - resizeStartX
+                                    : resizeStartX - e.position.dx;
+                                final maxAllowed = max(
+                                  minPanelWidths[i],
+                                  maxTotalWidth - panelWidths[1 - i],
+                                );
+                                setState(
+                                  () => o.maxPanelWidths[i] =
+                                      (resizeStartWidth + delta)
+                                          .clamp(minPanelWidths[i], maxAllowed)
+                                          .roundToDouble(),
+                                );
+                              },
+                              onPointerUp: (_) {
+                                if (resizingPanel != i) return;
+                                resizingPanel = null;
+                                save();
+                              },
+                              onPointerCancel: (_) {
+                                if (resizingPanel == i) resizingPanel = null;
+                              },
+                              child: Center(
+                                child: Container(
+                                  width: 5,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF2979FF),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
             for (final bubble in previews.values)
               Positioned.fromRect(
@@ -547,7 +613,8 @@ class _BoardState extends State<Board> {
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1055,7 +1122,7 @@ class _BoardState extends State<Board> {
     );
   }
 
-  Widget preferences() {
+  Widget preferences(BuildContext context) {
     Widget slider(
       String name,
       double value,
@@ -1100,7 +1167,7 @@ class _BoardState extends State<Board> {
             onChanged: (v) => setState(() => change(v)),
           ),
         );
-    if (layouts.open) return layoutEditor();
+    if (layouts.open) return layoutEditor(context);
     if (choosingShortcut) {
       return Padding(
         padding: const EdgeInsets.all(18),
@@ -1196,13 +1263,13 @@ class _BoardState extends State<Board> {
     final scheme = Theme.of(context).colorScheme;
     final cardBg = light
         ? Colors.white.withValues(alpha: .72)
-        : Colors.white.withValues(alpha: .045);
+        : Colors.white.withValues(alpha: .06);
     final cardBorder = light
         ? Colors.black.withValues(alpha: .08)
-        : Colors.white.withValues(alpha: .09);
+        : Colors.white.withValues(alpha: .12);
     final insetBg = light
         ? Colors.black.withValues(alpha: .035)
-        : Colors.black.withValues(alpha: .22);
+        : Colors.black.withValues(alpha: .26);
 
     Widget sectionCard({
       required IconData icon,
@@ -1397,7 +1464,7 @@ class _BoardState extends State<Board> {
                   title: 'Size & Typing',
                   children: [
                     slider(
-                      o.maxPanelWidths.any((w) => w > 0)
+                      o.keyWidth > 0 || o.maxPanelWidths.any((w) => w > 0)
                           ? 'Key height'
                           : 'Key size',
                       o.unit,
@@ -1469,6 +1536,56 @@ class _BoardState extends State<Board> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            SizedBox(
+                              height: 48,
+                              child: Row(
+                                children: [
+                                  const SizedBox(
+                                    width: 108,
+                                    child: Text('1U key width'),
+                                  ),
+                                  Expanded(
+                                    child: Slider(
+                                      value: (o.keyWidth > 0
+                                              ? o.keyWidth
+                                              : o.unit)
+                                          .clamp(30, 90),
+                                      min: 30,
+                                      max: 90,
+                                      onChanged: (v) => setState(
+                                        () => o.keyWidth = v.roundToDouble(),
+                                      ),
+                                    ),
+                                  ),
+                                  if (o.keyWidth > 0)
+                                    IconButton(
+                                      tooltip: 'Reset 1U width to Auto',
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 28,
+                                        minHeight: 28,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.refresh_rounded,
+                                        size: 16,
+                                      ),
+                                      onPressed: () =>
+                                          setState(() => o.keyWidth = 0),
+                                    ),
+                                  SizedBox(
+                                    width: 52,
+                                    child: Text(
+                                      o.keyWidth > 0
+                                          ? '${o.keyWidth.round()} px'
+                                          : 'Auto',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(color: mint),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                             slider(
                               'Key padding',
                               o.padding,
@@ -1478,23 +1595,64 @@ class _BoardState extends State<Board> {
                               (v) => o.padding = v,
                             ),
                             const SizedBox(height: 6),
-                            Text(
-                              'Keyboard width',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.onSurfaceVariant,
-                              ),
+                            Row(
+                              children: [
+                                Text(
+                                  'Keyboard width',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Drag panel edge to resize',
+                                    textAlign: TextAlign.end,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 6),
                             for (int side = 0; side < 2; side++) ...[
                               Row(
                                 children: [
                                   SizedBox(
-                                    width: 56,
-                                    child: Text(
-                                      side == 0 ? 'Left' : 'Right',
-                                      style: const TextStyle(fontSize: 13),
+                                    width: 64,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          side == 0 ? 'Left' : 'Right',
+                                          style: const TextStyle(fontSize: 13),
+                                        ),
+                                        if (o.maxPanelWidths[side] > 0 &&
+                                            !const {
+                                              360,
+                                              420,
+                                              480,
+                                              540,
+                                              600,
+                                            }.contains(
+                                              o.maxPanelWidths[side].round(),
+                                            ))
+                                          Text(
+                                            '${o.maxPanelWidths[side].round()} px',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: mint,
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                   Expanded(

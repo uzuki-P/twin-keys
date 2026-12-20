@@ -267,7 +267,7 @@ extension _LayoutControls on _BoardState {
     );
   }
 
-  Widget layoutEditor() {
+  Widget layoutEditor(BuildContext context) {
     final draft = layouts.draft;
     final slot = layouts.slot;
     final row = slot == null ? null : draft!.panels[slot.$1][slot.$2];

@@ -840,6 +840,7 @@ void main() {
     expect(leftBefore.width, closeTo(rightBefore.width, .1));
 
     final independent = Options()
+      ..keyWidth = 44
       ..maxPanelWidths[0] = 360
       ..maxPanelWidths[1] = 480;
     await tester.pumpWidget(TwinKeys(options: independent));
@@ -853,39 +854,10 @@ void main() {
     expect(rightPanelIndep.width, closeTo(480, .1));
     expect(keySize('y').height, closeTo(rightBefore.height, .1));
 
-    final widened = Options()
-      ..maxPanelWidths[0] = 600
-      ..maxPanelWidths[1] = 600;
-    await tester.pumpWidget(TwinKeys(options: widened));
-    final leftPanelWidened = tester.getSize(
-      find.byKey(const ValueKey('panel-frame-0')),
-    );
-    final rightPanelWidened = tester.getSize(
-      find.byKey(const ValueKey('panel-frame-1')),
-    );
-    expect(leftPanelWidened.width, closeTo(600, .1));
-    expect(rightPanelWidened.width, closeTo(600, .1));
-    expect(keySize('y').width, greaterThan(rightBefore.width + 10));
-    expect(keySize('y').height, closeTo(rightBefore.height, .1));
-
-    final shrunk = Options()
-      ..maxPanelWidths[0] = 360
-      ..maxPanelWidths[1] = 360;
-    await tester.pumpWidget(TwinKeys(options: shrunk));
-    final leftPanelShrunk = tester.getSize(
-      find.byKey(const ValueKey('panel-frame-0')),
-    );
-    final rightPanelShrunk = tester.getSize(
-      find.byKey(const ValueKey('panel-frame-1')),
-    );
-    expect(leftPanelShrunk.width, closeTo(360, .1));
-    expect(rightPanelShrunk.width, closeTo(360, .1));
-    expect(keySize('y').width, lessThan(rightBefore.width - 10));
-    expect(keySize('y').height, closeTo(rightBefore.height, .1));
-
     final fixed420 = Options()
+      ..keyWidth = 44
       ..maxPanelWidths[0] = 420
-      ..maxPanelWidths[1] = 420;
+      ..maxPanelWidths[1] = 480;
     final custom = KeyLayout.standard('Custom 1.25U');
     // Left row 2: Caps (Auto) + A S D F G (5 x 1.25U)
     for (int k = 1; k < custom.panels[0][2].length; k++) {
@@ -904,35 +876,27 @@ void main() {
     );
     expect(
       tester.getSize(find.byKey(const ValueKey('panel-frame-1'))).width,
-      closeTo(420, .1),
+      closeTo(480, .1),
     );
-    expect(left125.width, closeTo(right125.width, .1));
+    expect(left125.width, closeTo(44 * 1.25, .1));
+    expect(right125.width, closeTo(44 * 1.25, .1));
     // Caps (Auto) expands to fill the remaining pixel width of the 420 px panel.
     expect(capsAuto.width, closeTo((420 - 16) - 5 * left125.width, .5));
 
-    final compactCustom = KeyLayout.standard('Compact 1.25U');
-    for (int side = 0; side < 2; side++) {
-      for (int r = 0; r < compactCustom.panels[side].length; r++) {
-        final count = side == 0 ? 5 : 6;
-        compactCustom.panels[side][r] = compactCustom.panels[side][r]
-            .take(count)
-            .toList();
-        compactCustom.widths[side][r] = List<double?>.filled(count, 1.25);
-      }
-    }
-    expect(panelWidthUnits(0, compactCustom), closeTo(6.25, .001));
-    expect(panelWidthUnits(1, compactCustom), closeTo(7.5, .001));
-    final compactOptions = Options()
-      ..maxPanelWidths[0] = 540
-      ..maxPanelWidths[1] = 540
-      ..layouts.add(compactCustom)
-      ..selectedLayout = 0;
-    await tester.pumpWidget(TwinKeys(options: compactOptions));
-    final compactLeft = keySize('a');
-    final compactRight = keySize('j');
-    expect(compactLeft.width, closeTo(compactRight.width, .1));
-    expect(compactLeft.width, closeTo((540 - 16) / 7.5 * 1.25, .1));
+    // Dragging the left panel edge in editing mode resizes only the left panel.
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byKey(const ValueKey('panel-resize-0')), const Offset(40, 0));
+    await tester.pumpAndSettle();
+    expect(fixed420.maxPanelWidths[0], closeTo(460, 1));
+    expect(fixed420.maxPanelWidths[1], closeTo(480, 1));
+    expect(keySize('a').width, closeTo(44 * 1.25, .1));
+    expect(keySize('j').width, closeTo(44 * 1.25, .1));
 
+    expect(
+      Options.load('{"maxWidth0":360,"maxWidth1":480,"keyWidth":46}').keyWidth,
+      46,
+    );
     expect(
       Options.load('{"maxWidth0":360,"maxWidth1":480}').maxPanelWidths,
       [360.0, 480.0],
@@ -943,7 +907,7 @@ void main() {
   testWidgets('Settings fine-tuning uses progressive disclosure with summary', (
     tester,
   ) async {
-    final o = Options();
+    final o = Options()..appearance = Appearance.dark;
     await tester.pumpWidget(TwinKeys(options: o));
     BoxDecoration? panelForeground(int side) => tester
         .widget<Container>(find.byKey(ValueKey('panel-frame-$side')))
@@ -955,6 +919,12 @@ void main() {
     expect(panelForeground(0)?.border, isNotNull);
     expect(panelForeground(1)?.border, isNotNull);
     expect(find.text('v0.1.29+29'), findsOneWidget);
+    final versionColor = tester
+        .widget<Text>(find.text('v0.1.29+29'))
+        .style!
+        .color!;
+    // In dark mode, secondary foreground text must stay bright and legible.
+    expect(versionColor.computeLuminance(), greaterThan(0.4));
     final disclosure = find.text('Fine-tune width, padding & repeat');
     await tester.scrollUntilVisible(disclosure, 120);
     await tester.ensureVisible(disclosure);

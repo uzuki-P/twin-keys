@@ -232,3 +232,19 @@ double panelWidthUnits(int side, KeyLayout? layout) {
   }
   return widest < 1 ? 1 : widest;
 }
+
+double minPanelWidthUnits(int side, KeyLayout? layout) {
+  final standard = [for (final row in rows[side]) row.split(' ')];
+  final keys = layout?.panels[side] ?? standard;
+  var widest = 0.0;
+  for (int r = 0; r < keys.length; r++) {
+    final overrides = layout?.widths[side][r];
+    var total = 0.0;
+    for (int k = 0; k < keys[r].length; k++) {
+      final w = overrides != null && k < overrides.length ? overrides[k] : null;
+      total += w ?? KeyLayout.minWidth;
+    }
+    if (total > widest) widest = total;
+  }
+  return widest < 1 ? 1 : widest;
+}

@@ -58,6 +58,7 @@ class Options {
   bool popups = true;
   double strength = 35, volume = 100;
   double opacity = 100, padding = 2, unit = 54, delay = 420, interval = 65;
+  double keyWidth = 0.0;
   final maxPanelWidths = [0.0, 0.0];
   bool sound = false, vibration = false;
   SoundProfile soundProfile = SoundProfile.classic;
@@ -103,6 +104,8 @@ class Options {
       o.opacity = read('opacity', 100, 0, 100);
       o.padding = read('padding', 2, 0, 8);
       o.unit = read('unit', 54, 34, 90);
+      o.keyWidth = read('keyWidth', 0, 0, 90);
+      if (o.keyWidth > 0 && o.keyWidth < 30) o.keyWidth = 30;
       o.delay = read('delay', 420, 150, 1000);
       o.interval = read('interval', 65, 25, 300);
       final sharedWidth = m.containsKey('maxWidth')
@@ -196,6 +199,7 @@ class Options {
     'opacity': opacity,
     'padding': padding,
     'unit': unit,
+    'keyWidth': keyWidth,
     'delay': delay,
     'interval': interval,
     for (int i = 0; i < 2; i++) 'maxWidth$i': maxPanelWidths[i],
