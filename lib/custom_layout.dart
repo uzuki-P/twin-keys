@@ -176,15 +176,16 @@ List<double> rowWidths(
   int side,
   List<String> row,
   List<String> standard,
-  List<double?>? overrides,
-) {
+  List<double?>? overrides, {
+  double? targetUnits,
+}) {
   final widths = overrides?.toList() ?? List<double?>.filled(row.length, null);
   final auto = [
     for (int k = 0; k < row.length; k++)
       if (widths[k] == null) k,
   ];
   var remaining =
-      (side == 0 ? 7.0 : 9.0) -
+      (targetUnits ?? (side == 0 ? 7.0 : 9.0)) -
       widths.whereType<double>().fold<double>(0, (a, b) => a + b);
   // Anchor the right edge of the arrow cluster while leaving room for every key.
   if (side == 1 && row.length == standard.length) {

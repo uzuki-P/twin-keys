@@ -288,6 +288,13 @@ bool FlutterWindow::OnCreate() {
         result->Success();
       }
       return;
+    } else if (name == "version") {
+#ifdef FLUTTER_VERSION
+      result->Success(Value(std::string(FLUTTER_VERSION)));
+#else
+      result->Success(Value(std::string()));
+#endif
+      return;
     } else if (name == "preview" && !owner_) {
       const auto* options = std::get_if<std::string>(call.arguments());
       preview_options_ = options ? *options : "";

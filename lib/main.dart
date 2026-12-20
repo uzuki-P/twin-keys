@@ -80,6 +80,16 @@ class _BoardState extends State<Board> {
   final grabs = <int, Offset>{};
   bool startupBusy = false, startupError = false;
   bool showFineTuning = false;
+  String? appVersion;
+
+  Future<void> loadVersion() async {
+    try {
+      final value = await bridge.invokeMethod<Object>('version');
+      if (mounted && value is String && value.isNotEmpty) {
+        setState(() => appVersion = value);
+      }
+    } catch (_) {}
+  }
 
   Future<void> updateStartup([Object? enabled]) async {
     if (startupBusy) return;
@@ -142,6 +152,7 @@ class _BoardState extends State<Board> {
       editing = true;
       bridge.invokeMethod('previewReady');
     } else {
+      loadVersion();
       updateStartup();
       shortcut(o.shortcut, o.hotkeyModifiers, startup: true);
     }
@@ -351,27 +362,29 @@ class _BoardState extends State<Board> {
       for (int i = 0; i < 2; i++) panelWidthUnits(i, activeLayout),
     ];
     final totalUnits = panelUnits[0] + panelUnits[1];
+    final widestUnits = max(panelUnits[0], panelUnits[1]);
+    final maxHeightUnit = (screen.height - (editing ? 284 : 74)) / 5;
     final unit = min(
       o.unit,
-      min(
-        (screen.width - 56) / totalUnits,
-        (screen.height - (editing ? 284 : 74)) / 5,
-      ),
+      o.maxPanelWidth > 0
+          ? maxHeightUnit
+          : min((screen.width - 56) / totalUnits, maxHeightUnit),
     ).clamp(1.0, 90.0);
     final maxTotalWidth = max(240.0, screen.width - 24);
+    final fixedPanelWidth = o.maxPanelWidth > 0
+        ? max(120.0, min(o.maxPanelWidth, maxTotalWidth / 2))
+        : null;
     final maxUnitX = max(1.0, (maxTotalWidth - 32) / totalUnits);
-    final widthTargets = [
-      for (int i = 0; i < 2; i++)
-        if (o.maxPanelWidths[i] > 0)
-          max(1.0, (o.maxPanelWidths[i] - 16) / panelUnits[i]),
-    ];
-    final unitX = min(
-      widthTargets.isEmpty ? unit : widthTargets.reduce(min),
-      maxUnitX,
-    );
+    final unitX = fixedPanelWidth != null
+        ? max(1.0, (fixedPanelWidth - 16) / widestUnits)
+        : min(unit, maxUnitX);
     final panelWidths = [
-      for (int i = 0; i < 2; i++) max(120.0, unitX * panelUnits[i] + 16),
+      for (int i = 0; i < 2; i++)
+        fixedPanelWidth ?? max(120.0, unitX * panelUnits[i] + 16),
     ];
+    final rowTargetUnits = fixedPanelWidth != null
+        ? (fixedPanelWidth - 16) / unitX
+        : null;
     final area = Offset.zero & screen;
     final rects = [
       for (int i = 0; i < 2; i++)
@@ -459,7 +472,13 @@ class _BoardState extends State<Board> {
               for (int i = 0; i < 2; i++)
                 Positioned.fromRect(
                   rect: rects[i],
-                  child: panel(i, unit, unitX, rects[i].topLeft, (target) {
+                  child: panel(
+                    i,
+                    unit,
+                    unitX,
+                    rowTargetUnits,
+                    rects[i].topLeft,
+                    (target) {
                     if (editing) return;
                     final r = rects[i];
                     final dx = max(1.0, area.width - r.width - 16);
@@ -519,6 +538,7 @@ class _BoardState extends State<Board> {
     int i,
     double unit,
     double unitX,
+    double? targetUnits,
     Offset origin,
     ValueChanged<Offset> move,
   ) {
@@ -528,7 +548,13 @@ class _BoardState extends State<Board> {
     final layout = layouts.draft ?? o.layout;
     final keys = layout?.panels[i] ?? standard;
     Widget keyRow(int r, List<String> row) {
-      final widths = rowWidths(i, row, standard[r], layout?.widths[i][r]);
+      final widths = rowWidths(
+        i,
+        row,
+        standard[r],
+        layout?.widths[i][r],
+        targetUnits: targetUnits,
+      );
       return SizedBox(
         height: unit,
         child: Row(
@@ -557,7 +583,14 @@ class _BoardState extends State<Board> {
     }
 
     if (o.keyboardTheme == KeyboardTheme.flat) {
-      return Padding(
+      return Container(
+        key: ValueKey('panel-frame-$i'),
+        foregroundDecoration: editing
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: mint, width: 2.5),
+              )
+            : null,
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         child: Column(
           children: [
@@ -652,6 +685,7 @@ class _BoardState extends State<Board> {
     }
 
     return Container(
+      key: ValueKey('panel-frame-$i'),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -660,7 +694,7 @@ class _BoardState extends State<Board> {
         ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: style.outerBorder.withValues(alpha: .72),
+          color: editing ? mint : style.outerBorder.withValues(alpha: .72),
           width: 1.5,
         ),
         boxShadow: [
@@ -670,7 +704,9 @@ class _BoardState extends State<Board> {
             offset: const Offset(0, 8),
           ),
           BoxShadow(
-            color: style.accentGlow.withValues(alpha: .22),
+            color: (editing ? mint : style.accentGlow).withValues(
+              alpha: editing ? .35 : .22,
+            ),
             blurRadius: 14,
             spreadRadius: -2,
           ),
@@ -679,8 +715,8 @@ class _BoardState extends State<Board> {
       foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: style.outerHighlight.withValues(alpha: .32),
-          width: 1,
+          color: editing ? mint : style.outerHighlight.withValues(alpha: .32),
+          width: editing ? 2.5 : 1,
         ),
       ),
       padding: const EdgeInsets.fromLTRB(3.5, 0, 3.5, 3.5),
@@ -1182,14 +1218,9 @@ class _BoardState extends State<Board> {
       ),
     );
 
-    String widthSummary() {
-      final l = o.maxPanelWidths[0];
-      final r = o.maxPanelWidths[1];
-      if (l == 0 && r == 0) return 'Width Auto';
-      final ls = l == 0 ? 'Auto' : '${l.round()}';
-      final rs = r == 0 ? 'Auto' : '${r.round()}';
-      return 'Width $ls / $rs';
-    }
+    String widthSummary() => o.maxPanelWidth == 0
+        ? 'Width Auto'
+        : 'Width ${o.maxPanelWidth.round()} px';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
@@ -1199,12 +1230,33 @@ class _BoardState extends State<Board> {
             children: [
               Icon(Icons.keyboard_rounded, color: mint),
               const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'Twin Keys',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Twin Keys',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        height: 1.1,
+                      ),
+                    ),
+                    if (appVersion != null)
+                      Text(
+                        'v$appVersion',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: scheme.onSurfaceVariant,
+                          height: 1.2,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               TextButton.icon(
@@ -1318,9 +1370,7 @@ class _BoardState extends State<Board> {
                   title: 'Size & Typing',
                   children: [
                     slider(
-                      o.maxPanelWidths.any((w) => w > 0)
-                          ? 'Key height'
-                          : 'Key size',
+                      o.maxPanelWidth > 0 ? 'Key height' : 'Key size',
                       o.unit,
                       34,
                       90,
@@ -1408,51 +1458,30 @@ class _BoardState extends State<Board> {
                               ),
                             ),
                             const SizedBox(height: 6),
-                            for (int side = 0; side < 2; side++) ...[
-                              Row(
-                                children: [
-                                  SizedBox(
-                                    width: 56,
-                                    child: Text(
-                                      side == 0 ? 'Left' : 'Right',
-                                      style: const TextStyle(fontSize: 13),
+                            Wrap(
+                              spacing: 5,
+                              runSpacing: 5,
+                              children: [
+                                for (final width in [
+                                  0.0,
+                                  360.0,
+                                  420.0,
+                                  480.0,
+                                  540.0,
+                                  600.0,
+                                ])
+                                  ChoiceChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(
+                                      width == 0 ? 'Auto' : '${width.round()}',
+                                    ),
+                                    selected: o.maxPanelWidth == width,
+                                    onSelected: (_) => setState(
+                                      () => o.maxPanelWidth = width,
                                     ),
                                   ),
-                                  Expanded(
-                                    child: Wrap(
-                                      spacing: 5,
-                                      runSpacing: 5,
-                                      children: [
-                                        for (final width in [
-                                          0.0,
-                                          360.0,
-                                          420.0,
-                                          480.0,
-                                          540.0,
-                                          600.0,
-                                        ])
-                                          ChoiceChip(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            label: Text(
-                                              width == 0
-                                                  ? 'Auto'
-                                                  : '${width.round()}',
-                                            ),
-                                            selected:
-                                                o.maxPanelWidths[side] == width,
-                                            onSelected: (_) => setState(
-                                              () => o.maxPanelWidths[side] =
-                                                  width,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (side == 0) const SizedBox(height: 8),
-                            ],
+                              ],
+                            ),
                             const SizedBox(height: 6),
                             slider(
                               'Hold delay',

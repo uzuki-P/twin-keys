@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui';
 
 import 'custom_layout.dart';
@@ -58,7 +59,7 @@ class Options {
   bool popups = true;
   double strength = 35, volume = 100;
   double opacity = 100, padding = 2, unit = 54, delay = 420, interval = 65;
-  final maxPanelWidths = [0.0, 0.0];
+  double maxPanelWidth = 0.0;
   bool sound = false, vibration = false;
   SoundProfile soundProfile = SoundProfile.classic;
   final layouts = <KeyLayout>[];
@@ -105,8 +106,14 @@ class Options {
       o.unit = read('unit', 54, 34, 90);
       o.delay = read('delay', 420, 150, 1000);
       o.interval = read('interval', 65, 25, 300);
-      for (int i = 0; i < 2; i++) {
-        o.maxPanelWidths[i] = read('maxWidth$i', 0, 0, 1200);
+      if (m.containsKey('maxWidth')) {
+        o.maxPanelWidth = read('maxWidth', 0, 0, 1200);
+      } else {
+        final legacy = [
+          read('maxWidth0', 0, 0, 1200),
+          read('maxWidth1', 0, 0, 1200),
+        ].where((w) => w > 0);
+        o.maxPanelWidth = legacy.isEmpty ? 0 : legacy.reduce(min);
       }
       o.shortcut = read('shortcut', 75, 0, 90).round();
       if (o.shortcut < 65) o.shortcut = 0;
@@ -193,7 +200,7 @@ class Options {
     'unit': unit,
     'delay': delay,
     'interval': interval,
-    for (int i = 0; i < 2; i++) 'maxWidth$i': maxPanelWidths[i],
+    'maxWidth': maxPanelWidth,
     'layouts': layouts,
     'selectedLayout': selectedLayout,
     'sound': sound,
