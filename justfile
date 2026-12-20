@@ -15,3 +15,4 @@ check:
 [linux]
 build-exe:
     ~/.local/share/flutter-kvm/build-exe
+    bash windows/package.sh

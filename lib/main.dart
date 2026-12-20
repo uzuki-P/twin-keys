@@ -9,25 +9,33 @@ import 'layout.dart';
 import 'options.dart';
 
 const bridge = MethodChannel('twin');
-void main() => runApp(TwinKeys(options: Options.load()));
+void main(List<String> args) => runApp(
+  TwinKeys(options: Options.load(), preview: args.contains('--preview')),
+);
 
 class TwinKeys extends StatelessWidget {
   final Options options;
-  const TwinKeys({super.key, required this.options});
+  final bool preview;
+  const TwinKeys({super.key, required this.options, this.preview = false});
   @override
-  Widget build(BuildContext context) =>
-      MaterialApp(debugShowCheckedModeBanner: false, home: Board(options));
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: Board(options, preview),
+  );
 }
 
 class Board extends StatefulWidget {
   final Options options;
-  const Board(this.options, {super.key});
+  final bool preview;
+  const Board(this.options, this.preview, {super.key});
   @override
   State<Board> createState() => _BoardState();
 }
 
 class _BoardState extends State<Board> {
-  Options get o => widget.options;
+  Options? snapshot;
+  String? lastPreview;
+  Options get o => snapshot ?? widget.options;
   bool light = false;
   Color get base => light ? const Color(0xffe4e9f1) : const Color(0xff14171f);
   Color get mint => light ? const Color(0xff00695e) : const Color(0xff6cead4);
@@ -60,6 +68,14 @@ class _BoardState extends State<Board> {
   void initState() {
     super.initState();
     bridge.setMethodCallHandler((call) async {
+      if (call.method == 'preview') {
+        setState(() => snapshot = Options.load(call.arguments as String));
+        return;
+      }
+      if (call.method == 'done') {
+        if (editing) settings();
+        return;
+      }
       if (call.method == 'caps') {
         setState(() => caps = call.arguments as bool);
         return;
@@ -67,7 +83,12 @@ class _BoardState extends State<Board> {
       cancel();
       if (call.method == 'settings') setState(() => editing = true);
     });
-    shortcut(o.shortcut);
+    if (widget.preview) {
+      editing = true;
+      bridge.invokeMethod('previewReady');
+    } else {
+      shortcut(o.shortcut);
+    }
   }
 
   Future<void> shortcut(int k) async {
@@ -120,12 +141,16 @@ class _BoardState extends State<Board> {
     super.dispose();
   }
 
-  Future<void> emit(List<int> chord, {bool vibrationOnly = false}) async {
+  Future<void> emit(
+    List<int> chord, {
+    bool vibrationOnly = false,
+    bool soundOnly = false,
+  }) async {
     final ok = await bridge.invokeMethod<bool>(
       'press',
       Int32List.fromList([
-        o.sound && !vibrationOnly ? 1 : 0,
-        o.vibration ? o.strength.round() : 0,
+        o.sound && !vibrationOnly ? o.volume.round() : 0,
+        o.vibration && !soundOnly ? o.strength.round() : 0,
         ...chord,
       ]),
     );
@@ -199,6 +224,10 @@ class _BoardState extends State<Board> {
   }
 
   void settings() {
+    if (widget.preview) {
+      bridge.invokeMethod('done');
+      return;
+    }
     cancel();
     choosingShortcut = false;
     setState(() => editing = !editing);
@@ -207,6 +236,7 @@ class _BoardState extends State<Board> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.preview && snapshot == null) return const SizedBox.shrink();
     light = switch (o.appearance) {
       Appearance.auto =>
         MediaQuery.platformBrightnessOf(context) == Brightness.light,
@@ -254,14 +284,25 @@ class _BoardState extends State<Board> {
         );
       }
     }
-    final visible = !editing || o.opacity > 0;
+    final controls = editing && !widget.preview;
+    final separate = controls && o.opacity > 0 && o.opacity < 100;
+    final visible = !controls || o.opacity == 100;
+    final nextPreview = separate ? o.snapshot() : null;
+    if (lastPreview != nextPreview) {
+      lastPreview = nextPreview;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && nextPreview == lastPreview) {
+          bridge.invokeMethod('preview', nextPreview);
+        }
+      });
+    }
     final regions = [
-      if (editing) card,
+      if (controls) card,
       if (visible) ...rects,
       for (final bubble in previews.values) bubble.rect,
     ];
     final frame = [
-      editing ? 255 : (o.opacity * 2.55).round(),
+      controls ? 255 : (o.opacity * 2.55).round(),
       (32 * ratio).round(),
       for (final r in regions)
         for (final n in [r.left, r.top, r.right, r.bottom]) (n * ratio).round(),
@@ -286,49 +327,36 @@ class _BoardState extends State<Board> {
         color: base,
         child: Stack(
           children: [
-            if (editing) Positioned.fromRect(rect: card, child: preferences()),
+            if (controls) Positioned.fromRect(rect: card, child: preferences()),
             if (visible)
               for (int i = 0; i < 2; i++)
                 Positioned.fromRect(
                   rect: rects[i],
-                  child: ColoredBox(
-                    color: const Color(0xff8492a6),
-                    child: Opacity(
-                      opacity: editing ? o.opacity / 100 : 1,
-                      child: ColoredBox(
-                        color: base,
-                        child: panel(i, unit, (delta) {
-                          if (editing) return;
-                          final r = rects[i];
-                          final dx = max(1.0, area.width - r.width - 16);
-                          final dy = max(1.0, area.height - r.height - 16);
-                          final p = Offset((r.left - 8) / dx, (r.top - 8) / dy);
-                          final next = Offset(
-                            (p.dx + delta.dx / dx).clamp(0, 1),
-                            (p.dy + delta.dy / dy).clamp(0, 1),
-                          );
-                          if (!r
-                              .shift(
-                                Offset(
-                                  (next.dx - p.dx) * dx,
-                                  (next.dy - p.dy) * dy,
-                                ),
-                              )
-                              .overlaps(rects[1 - i])) {
-                            setState(() {
-                              final other = rects[1 - i];
-                              o.positions[1 - i] = Offset(
-                                (other.left - 8) /
-                                    (area.width - other.width - 16),
-                                (other.top - 8) / dy,
-                              );
-                              o.positions[i] = next;
-                            });
-                          }
-                        }),
-                      ),
-                    ),
-                  ),
+                  child: panel(i, unit, (delta) {
+                    if (editing) return;
+                    final r = rects[i];
+                    final dx = max(1.0, area.width - r.width - 16);
+                    final dy = max(1.0, area.height - r.height - 16);
+                    final p = Offset((r.left - 8) / dx, (r.top - 8) / dy);
+                    final next = Offset(
+                      (p.dx + delta.dx / dx).clamp(0, 1),
+                      (p.dy + delta.dy / dy).clamp(0, 1),
+                    );
+                    if (!r
+                        .shift(
+                          Offset((next.dx - p.dx) * dx, (next.dy - p.dy) * dy),
+                        )
+                        .overlaps(rects[1 - i])) {
+                      setState(() {
+                        final other = rects[1 - i];
+                        o.positions[1 - i] = Offset(
+                          (other.left - 8) / (area.width - other.width - 16),
+                          (other.top - 8) / dy,
+                        );
+                        o.positions[i] = next;
+                      });
+                    }
+                  }),
                 ),
             for (final bubble in previews.values)
               Positioned.fromRect(
@@ -554,7 +582,7 @@ class _BoardState extends State<Board> {
       ValueChanged<double> change, {
       VoidCallback? onEnd,
     }) => SizedBox(
-      height: 45,
+      height: 48,
       child: Row(
         children: [
           SizedBox(width: 108, child: Text(name)),
@@ -579,12 +607,15 @@ class _BoardState extends State<Board> {
       ),
     );
     Widget toggle(String name, bool enabled, ValueChanged<bool> change) =>
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          title: Text(name, style: const TextStyle(fontSize: 15)),
-          value: enabled,
-          onChanged: (v) => setState(() => change(v)),
+        SizedBox(
+          height: 48,
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(name, style: const TextStyle(fontSize: 15)),
+            value: enabled,
+            onChanged: (v) => setState(() => change(v)),
+          ),
         );
     if (choosingShortcut) {
       return Padding(
@@ -641,7 +672,7 @@ class _BoardState extends State<Board> {
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: Column(
         children: [
           Row(
@@ -657,6 +688,7 @@ class _BoardState extends State<Board> {
               FilledButton(onPressed: settings, child: const Text('Done')),
             ],
           ),
+          const SizedBox(height: 12),
           Expanded(
             child: ListView(
               padding: EdgeInsets.zero,
@@ -677,6 +709,7 @@ class _BoardState extends State<Board> {
                   onSelectionChanged: (v) =>
                       setState(() => o.appearance = v.single),
                 ),
+                const SizedBox(height: 8),
                 slider('Opacity', o.opacity, 0, 100, '%', (v) => o.opacity = v),
                 if (o.opacity == 0)
                   Text(
@@ -693,7 +726,7 @@ class _BoardState extends State<Board> {
                   (v) => o.padding = v,
                 ),
                 toggle('Uniform 1U keys', o.uniform, (v) => o.uniform = v),
-                const Divider(),
+                const Divider(height: 24),
                 slider(
                   'Hold delay',
                   o.delay,
@@ -710,8 +743,19 @@ class _BoardState extends State<Board> {
                   ' ms',
                   (v) => o.interval = v,
                 ),
+                const Divider(height: 24),
                 toggle('Key popups', o.popups, (v) => o.popups = v),
                 toggle('Key sound', o.sound, (v) => o.sound = v),
+                if (o.sound)
+                  slider(
+                    'Volume',
+                    o.volume,
+                    0,
+                    100,
+                    '%',
+                    (v) => o.volume = v,
+                    onEnd: () => emit([], soundOnly: true),
+                  ),
                 toggle('Controller vibration', o.vibration, (v) {
                   o.vibration = v;
                   if (v) emit([], vibrationOnly: true);
@@ -726,7 +770,7 @@ class _BoardState extends State<Board> {
                     (v) => o.strength = v,
                     onEnd: () => emit([], vibrationOnly: true),
                   ),
-                const Divider(),
+                const Divider(height: 24),
                 Row(
                   children: [
                     const Expanded(child: Text('Show or hide')),

@@ -4,6 +4,7 @@ import 'package:twin_keys/main.dart';
 import 'package:twin_keys/options.dart';
 
 void main() {
+  final previews = <String?>[];
   final frames = <List<int>>[];
   final sent = <List<int>>[];
   bool allowPress = true;
@@ -11,8 +12,12 @@ void main() {
     allowPress = true;
     sent.clear();
     frames.clear();
+    previews.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(bridge, (call) async {
+          if (call.method == 'preview') {
+            previews.add(call.arguments as String?);
+          }
           if (call.method == 'frame') {
             frames.add(List<int>.from(call.arguments));
           }
@@ -122,8 +127,8 @@ void main() {
       final touch = await tester.startGesture(tester.getCenter(find.text('a')));
       await tester.pump(const Duration(milliseconds: 349));
       expect(sent, [
-        [1, 35, 65],
-        [1, 35, 65],
+        [100, 35, 65],
+        [100, 35, 65],
       ]);
       await tester.pump(const Duration(milliseconds: 1));
       expect(sent.length, 3);
@@ -162,6 +167,7 @@ void main() {
     await tester.tap(find.byTooltip('Settings').first);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Off'), 150);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Off'));
     await tester.pumpAndSettle();
     final f = frames.last;
@@ -297,7 +303,57 @@ void main() {
     expect(sent.length, 2);
     expect(sent.last, [0, options.strength.round()]);
     await tester.tap(find.text('a'));
-    expect(sent.last, [1, options.strength.round(), 65]);
+    expect(sent.last, [100, options.strength.round(), 65]);
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'Partial opacity keeps the controls opaque and sends a separate preview',
+    (tester) async {
+      final o = Options()
+        ..opacity = 32
+        ..volume = 42;
+      await tester.pumpWidget(TwinKeys(options: o));
+      expect(frames.last.first, 82);
+      await tester.tap(find.byTooltip('Settings').first);
+      await tester.pumpAndSettle();
+      expect(frames.last.length, 6);
+      expect(frames.last.first, 255);
+      expect(Options.load(previews.last).opacity, 32);
+      expect(Options.load(previews.last).volume, 42);
+      expect(
+        tester.getTopLeft(find.byType(SegmentedButton<Appearance>)).dy -
+            tester.getBottomLeft(find.byType(FilledButton)).dy,
+        greaterThanOrEqualTo(10),
+      );
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(previews.last, isNull);
+      expect(frames.last.first, 82);
+    },
+  );
+  testWidgets(
+    'Volume changes only key audio, and the sample does not vibrate',
+    (tester) async {
+      final o = Options()
+        ..volume = 24
+        ..sound = true
+        ..vibration = true;
+      await tester.pumpWidget(TwinKeys(options: o));
+      await tester.tap(find.text('a'));
+      expect(sent.last, [24, 35, 65]);
+      await tester.tap(find.byTooltip('Settings').first);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Volume'), 90);
+      final row = find
+          .ancestor(of: find.text('Volume'), matching: find.byType(Row))
+          .first;
+      await tester.tap(find.descendant(of: row, matching: find.byType(Slider)));
+      await tester.pumpAndSettle();
+      expect(sent.last, [50, 0]);
+      await tester.tap(find.text('p'));
+      expect(sent.last, [50, 35, 80]);
+      await tester.pumpAndSettle();
+    },
+  );
 }

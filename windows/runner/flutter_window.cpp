@@ -8,8 +8,34 @@ using Value = flutter::EncodableValue;
 
 #include "flutter/generated_plugin_registrant.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+namespace {
+void PlayClick(int volume) {
+  static std::vector<char> audio;
+  static int gain = -1;
+  if (gain != volume) {
+    auto module = GetModuleHandle(nullptr);
+    auto resource = FindResource(module, MAKEINTRESOURCE(102), L"WAVE");
+    auto bytes = SizeofResource(module, resource);
+    auto wav = static_cast<const char*>(LockResource(LoadResource(module, resource)));
+    // tap.wav is mono 16-bit PCM with a standard 44-byte header.
+    if (!wav || bytes < 44 || memcmp(wav + 36, "data", 4)) return;
+    PlaySound(nullptr, nullptr, 0);
+    audio.assign(wav, wav + bytes);
+    for (size_t pos = 44; pos + 1 < bytes; pos += 2) {
+      int16_t sample;
+      memcpy(&sample, wav + pos, 2);
+      sample = static_cast<int16_t>(sample * volume / 100);
+      memcpy(audio.data() + pos, &sample, 2);
+    }
+    gain = volume;
+  }
+  PlaySound(reinterpret_cast<LPCWSTR>(audio.data()), nullptr,
+            SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+}
+}
+
+FlutterWindow::FlutterWindow(const flutter::DartProject& project, FlutterWindow* owner)
+    : project_(project), owner_(owner) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -43,15 +69,24 @@ bool FlutterWindow::OnCreate() {
   tray_.uCallbackMessage = WM_APP + 1;
   tray_.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
   wcscpy_s(tray_.szTip, L"Twin Keys");
-  Shell_NotifyIcon(NIM_ADD, &tray_);
+  if (!owner_) Shell_NotifyIcon(NIM_ADD, &tray_);
 
   channel_ = std::make_unique<flutter::MethodChannel<Value>>(
       flutter_controller_->engine()->messenger(), "twin",
       &flutter::StandardMethodCodec::GetInstance());
   channel_->SetMethodCallHandler([this, hwnd](const auto& call, auto result) {
     const auto& name = call.method_name();
-    if (name == "hide") {
-      Toggle();
+    if (name == "preview" && !owner_) {
+      const auto* options = std::get_if<std::string>(call.arguments());
+      preview_options_ = options ? *options : "";
+      PostMessage(hwnd, WM_APP + 3, 0, 0);
+    } else if (name == "previewReady" && owner_) {
+      listening_ = true;
+      owner_->UpdatePreview();
+    } else if (name == "done" && owner_) {
+      owner_->channel_->InvokeMethod("done", nullptr);
+    } else if (name == "hide") {
+      (owner_ ? owner_ : this)->Toggle();
     } else if (name == "exit") {
       PostMessage(hwnd, WM_CLOSE, 0, 0);
     } else {
@@ -68,7 +103,8 @@ bool FlutterWindow::OnCreate() {
         if (!ready_) {
           ready_ = true;
           SetTimer(hwnd, 2, 180, nullptr);
-          Show();
+          if (!owner_ || (!owner_->preview_options_.empty() &&
+                          IsWindowVisible(owner_->GetHandle()))) Show();
         }
       } else if (name == "shortcut") {
         int id = a[0] + 1;
@@ -100,8 +136,7 @@ bool FlutterWindow::OnCreate() {
         for (size_t i = a.size(); i > 2; --i) append(a[i-1], true);
         UINT count = static_cast<UINT>(events.size());
         bool sent = count == 0 || SendInput(count, events.data(), sizeof(INPUT)) == count;
-        if (a[0]) PlaySound(MAKEINTRESOURCE(102), GetModuleHandle(nullptr),
-                            SND_RESOURCE | SND_ASYNC | SND_NODEFAULT);
+        if (a[0]) PlayClick(a[0]);
         if (a[1]) {
           const auto power = static_cast<WORD>(65535 * a[1] / 100);
           XINPUT_VIBRATION pulse{static_cast<WORD>(power * 83 / 100), power};
@@ -121,6 +156,28 @@ bool FlutterWindow::OnCreate() {
   });
 
   return true;
+}
+
+void FlutterWindow::UpdatePreview() {
+  if (preview_options_.empty() || !IsWindowVisible(GetHandle())) {
+    if (preview_ && preview_->listening_) {
+      preview_->channel_->InvokeMethod("cancel", nullptr);
+      ShowWindow(preview_->GetHandle(), SW_HIDE);
+    }
+    return;
+  }
+  if (!preview_) {
+    flutter::DartProject project(L"data");
+    project.set_dart_entrypoint_arguments({"--preview"});
+    preview_ = std::make_unique<FlutterWindow>(project, this);
+    if (!preview_->Create(L"Twin Keys Preview", Point(0, 0), Size(640, 360))) {
+      preview_.reset();
+    }
+    return;
+  }
+  if (!preview_->listening_) return;
+  preview_->channel_->InvokeMethod("preview", std::make_unique<Value>(preview_options_));
+  if (preview_->ready_ && !IsWindowVisible(preview_->GetHandle())) preview_->Show();
 }
 
 void FlutterWindow::StopPulse() {
@@ -147,7 +204,11 @@ void FlutterWindow::Toggle() {
 
 void FlutterWindow::OnDestroy() {
   StopPulse();
-  Shell_NotifyIcon(NIM_DELETE, &tray_);
+  if (preview_) {
+    preview_->Destroy();
+    preview_.reset();
+  }
+  if (!owner_) Shell_NotifyIcon(NIM_DELETE, &tray_);
   channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -171,6 +232,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_APP + 3:
+      UpdatePreview();
+      return 0;
+    case WM_SHOWWINDOW:
+      if (!owner_ && preview_) PostMessage(hwnd, WM_APP + 3, 0, 0);
+      break;
     case WM_TIMER:
       if (wparam == 1) StopPulse();
       if (wparam == 2 && channel_ && IsWindowVisible(hwnd)) {
