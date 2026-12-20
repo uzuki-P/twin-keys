@@ -4,11 +4,11 @@ Twin Keys is a split on-screen keyboard for Windows handhelds such as the ROG Al
 
 ![Twin Keys with sculpted 3D mechanical keycaps in Monochrome theme, showing separate left and right panels, each with a Raw toggle, drag grip and hide button](docs/twin-keys.png)
 
-[Windows releases](https://github.com/uzuki-P/twin-keys/releases) · [Build from source](#build-on-windows) · [GitHub Actions](https://github.com/uzuki-P/twin-keys/actions/workflows/windows-exe.yml)
+**[Download for Windows (x64)](https://github.com/uzuki-P/twin-keys/releases/latest/download/TwinKeys-Setup.exe)** · [All releases](https://github.com/uzuki-P/twin-keys/releases) · [SHA-256 checksums](https://github.com/uzuki-P/twin-keys/releases/latest/download/SHA256SUMS) · [CI builds](https://github.com/uzuki-P/twin-keys/actions/workflows/windows-exe.yml) · [Build from source](#build-on-windows)
 
 ## Install and start typing
 
-Until the first release is published, [build Twin Keys on Windows](#build-on-windows). Once a release is available, the [Windows x64 installer](https://github.com/uzuki-P/twin-keys/releases/latest/download/TwinKeys-Setup.exe) and its [SHA-256 checksum](https://github.com/uzuki-P/twin-keys/releases/latest/download/SHA256SUMS) will be available from GitHub. The installer is unsigned.
+Download the latest [Windows x64 installer (`TwinKeys-Setup.exe`)](https://github.com/uzuki-P/twin-keys/releases/latest/download/TwinKeys-Setup.exe) and its [SHA-256 checksum](https://github.com/uzuki-P/twin-keys/releases/latest/download/SHA256SUMS) from [GitHub Releases](https://github.com/uzuki-P/twin-keys/releases) (or grab a recent CI artifact from [GitHub Actions](https://github.com/uzuki-P/twin-keys/actions/workflows/windows-exe.yml)). The installer is unsigned.
 
 1. Run the installer and open **Twin Keys** from the Start menu.
 2. Click a text field in another app, then tap the on-screen keys. Drag the colored grip above either panel to move that half independently.
