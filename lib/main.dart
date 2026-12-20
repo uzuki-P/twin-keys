@@ -345,27 +345,33 @@ class _BoardState extends State<Board> {
     };
     final screen = MediaQuery.sizeOf(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final baseUnit = min(
+    final unit = min(
       o.unit,
       min((screen.width - 56) / 16, (screen.height - (editing ? 284 : 74)) / 5),
     ).clamp(1.0, 90.0);
-    final units = [
+    final rawWidths = [
       for (int i = 0; i < 2; i++)
-        min(
-          baseUnit,
-          o.maxPanelWidths[i] > 0
-              ? (o.maxPanelWidths[i] - 16) / (7 + i * 2)
-              : double.infinity,
-        ).clamp(1.0, 90.0),
+        o.maxPanelWidths[i] > 0
+            ? o.maxPanelWidths[i]
+            : unit * (7 + i * 2) + 16,
+    ];
+    final totalWidth = rawWidths[0] + rawWidths[1];
+    final maxTotalWidth = max(240.0, screen.width - 24);
+    final widthScale = totalWidth > maxTotalWidth
+        ? maxTotalWidth / totalWidth
+        : 1.0;
+    final panelWidths = [for (final w in rawWidths) max(120.0, w * widthScale)];
+    final unitsX = [
+      for (int i = 0; i < 2; i++) (panelWidths[i] - 16) / (7 + i * 2),
     ];
     final area = Offset.zero & screen;
     final rects = [
       for (int i = 0; i < 2; i++)
         Rect.fromLTWH(
-          8 + o.positions[i].dx * (area.width - 32 - units[i] * (7 + i * 2)),
-          8 + o.positions[i].dy * (area.height - 70 - units[i] * 5),
-          units[i] * (7 + i * 2) + 16,
-          units[i] * 5 + 54,
+          8 + o.positions[i].dx * max(0.0, area.width - 16 - panelWidths[i]),
+          8 + o.positions[i].dy * (area.height - 70 - unit * 5),
+          panelWidths[i],
+          unit * 5 + 54,
         ),
     ];
     if (rects.first.overlaps(rects.last)) {
@@ -445,7 +451,7 @@ class _BoardState extends State<Board> {
               for (int i = 0; i < 2; i++)
                 Positioned.fromRect(
                   rect: rects[i],
-                  child: panel(i, units[i], rects[i].topLeft, (target) {
+                  child: panel(i, unit, unitsX[i], rects[i].topLeft, (target) {
                     if (editing) return;
                     final r = rects[i];
                     final dx = max(1.0, area.width - r.width - 16);
@@ -501,7 +507,13 @@ class _BoardState extends State<Board> {
     );
   }
 
-  Widget panel(int i, double unit, Offset origin, ValueChanged<Offset> move) {
+  Widget panel(
+    int i,
+    double unit,
+    double unitX,
+    Offset origin,
+    ValueChanged<Offset> move,
+  ) {
     final accent = i == 0 ? themePrimary : themeSecondary;
     final style = BoardThemeStyle.forTheme(o.keyboardTheme, i);
     final standard = [for (final row in rows[i]) row.split(' ')];
@@ -518,7 +530,7 @@ class _BoardState extends State<Board> {
           children: [
             for (final (k, key) in row.indexed)
               SizedBox(
-                width: unit * widths[k],
+                width: unitX * widths[k],
                 child: customCap(
                   i,
                   r,

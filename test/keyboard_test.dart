@@ -819,28 +819,35 @@ void main() {
 
     final baseline = Options();
     await tester.pumpWidget(TwinKeys(options: baseline));
-    double keyWidth(String label) => tester
-        .getSize(
-          find
-              .ancestor(
-                of: find.text(label),
-                matching: find.byWidgetPredicate(
-                  (w) => w is Keycap3D || w is AnimatedContainer,
-                ),
-              )
-              .first,
-        )
-        .width;
-    final leftBefore = keyWidth('a');
-    final rightBefore = keyWidth('j');
+    Size keySize(String label) => tester.getSize(
+      find
+          .ancestor(
+            of: find.text(label),
+            matching: find.byWidgetPredicate(
+              (w) => w is Keycap3D || w is AnimatedContainer,
+            ),
+          )
+          .first,
+    );
+    final leftBefore = keySize('a');
+    final rightBefore = keySize('j');
 
-    final constrained = Options();
-    constrained.maxPanelWidths[0] = 360;
-    await tester.pumpWidget(TwinKeys(options: constrained));
-    final leftAfter = keyWidth('a');
-    final rightAfter = keyWidth('j');
+    final widenedLeft = Options();
+    widenedLeft.maxPanelWidths[0] = 540;
+    await tester.pumpWidget(TwinKeys(options: widenedLeft));
+    final leftWider = keySize('a');
+    final rightUnchanged = keySize('j');
+    expect(leftWider.width, greaterThan(leftBefore.width + 10));
+    expect(leftWider.height, closeTo(leftBefore.height, .1));
+    expect(rightUnchanged.width, closeTo(rightBefore.width, .1));
 
-    expect(leftAfter, lessThan(leftBefore - 2));
-    expect(rightAfter, closeTo(rightBefore, .1));
+    final shrunkRight = Options();
+    shrunkRight.maxPanelWidths[1] = 360;
+    await tester.pumpWidget(TwinKeys(options: shrunkRight));
+    final leftAfter = keySize('a');
+    final rightAfter = keySize('j');
+    expect(leftAfter.width, closeTo(leftBefore.width, .1));
+    expect(rightAfter.width, lessThan(rightBefore.width - 10));
+    expect(rightAfter.height, closeTo(rightBefore.height, .1));
   });
 }
