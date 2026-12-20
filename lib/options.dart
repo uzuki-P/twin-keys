@@ -6,6 +6,8 @@ import 'custom_layout.dart';
 
 enum Appearance { auto, light, dark }
 
+enum KeyboardTheme { neon, pastel, retro, monochrome, gaming }
+
 enum HotkeyModifier {
   ctrl('Ctrl', 2),
   alt('Alt', 1),
@@ -32,6 +34,7 @@ class Options {
         ].join(' + ');
 
   Appearance appearance = Appearance.auto;
+  KeyboardTheme keyboardTheme = KeyboardTheme.monochrome;
   bool rawModifiers = false;
   bool popups = true;
   double strength = 35, volume = 100;
@@ -71,6 +74,10 @@ class Options {
       o.appearance = Appearance.values.firstWhere(
         (a) => a.name == m['theme'],
         orElse: () => Appearance.auto,
+      );
+      o.keyboardTheme = KeyboardTheme.values.firstWhere(
+        (theme) => theme.name == m['keyboardTheme'],
+        orElse: () => KeyboardTheme.monochrome,
       );
       o.opacity = read('opacity', 100, 0, 100);
       o.padding = read('padding', 2, 0, 8);
@@ -143,6 +150,7 @@ class Options {
     'rawModifiers': rawModifiers,
     'popups': popups,
     'theme': appearance.name,
+    'keyboardTheme': keyboardTheme.name,
     'opacity': opacity,
     'padding': padding,
     'unit': unit,

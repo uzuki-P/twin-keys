@@ -266,6 +266,25 @@ extension _LayoutControls on _BoardState {
     final values = layouts.selected.map((s) => draft!.widthAt(s)).toSet();
     final mixed = values.length > 1;
     final current = mixed ? null : values.firstOrNull;
+    final keyCounts = <String, int>{};
+    if (draft != null) {
+      for (final panel in draft.panels) {
+        for (final keys in panel) {
+          for (final key in keys) {
+            keyCounts[key] = (keyCounts[key] ?? 0) + 1;
+          }
+        }
+      }
+    }
+    String? keyStatus(String key) {
+      if (draft == null || slot == null || layouts.multi) return null;
+      final count = keyCounts[key] ?? 0;
+      final selectedKey = row?[slot.$3];
+      final duplicate = count > (key == selectedKey ? 1 : 0);
+      if (duplicate) return 'Duplicate';
+      if (count == 0) return 'Missing';
+      return null;
+    }
     void select(int index) {
       cancel();
       refreshLayouts(() {
@@ -550,26 +569,49 @@ extension _LayoutControls on _BoardState {
                       runSpacing: 5,
                       children: [
                         for (final key in availableKeys)
-                          OutlinedButton(
-                            key: ValueKey('choose-$key'),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(44, 42),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            onPressed: () => refreshLayouts(() {
-                              if (layouts.insert) {
-                                row.insert(slot.$3 + 1, key);
-                                widths.insert(slot.$3 + 1, null);
-                                layouts.slot = (slot.$1, slot.$2, slot.$3 + 1);
-                                layouts.insert = false;
-                              } else {
-                                row[slot.$3] = key;
-                              }
-                            }),
-                            child: Text(key),
+                          Builder(
+                            builder: (context) {
+                              final status = keyStatus(key);
+                              final statusColor = status == 'Duplicate'
+                                  ? Theme.of(context).colorScheme.error
+                                  : mint;
+                              return OutlinedButton(
+                                key: ValueKey('choose-$key'),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(60, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: () => refreshLayouts(() {
+                                  if (layouts.insert) {
+                                    row.insert(slot.$3 + 1, key);
+                                    widths.insert(slot.$3 + 1, null);
+                                    layouts.slot = (slot.$1, slot.$2, slot.$3 + 1);
+                                    layouts.insert = false;
+                                  } else {
+                                    row[slot.$3] = key;
+                                  }
+                                }),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(key),
+                                    if (status != null)
+                                      Text(
+                                        status,
+                                        style: TextStyle(
+                                          color: statusColor,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
                       ],
                     ),

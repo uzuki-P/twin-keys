@@ -43,6 +43,85 @@ class _BoardState extends State<Board> {
   Color get base => light ? const Color(0xffe4e9f1) : const Color(0xff14171f);
   Color get mint => light ? const Color(0xff00695e) : const Color(0xff6cead4);
   Color get lilac => light ? const Color(0xff6641af) : const Color(0xffc4aeff);
+  Color get themePrimary => switch (o.keyboardTheme) {
+    KeyboardTheme.neon => const Color(0xff00f5d4),
+    KeyboardTheme.pastel => const Color(0xffe88cff),
+    KeyboardTheme.retro => const Color(0xffe08a4b),
+    KeyboardTheme.monochrome => light ? const Color(0xff52606d) : const Color(0xffd8dee9),
+    KeyboardTheme.gaming => const Color(0xffff3d81),
+  };
+  Color get themeSecondary => switch (o.keyboardTheme) {
+    KeyboardTheme.neon => const Color(0xff7b61ff),
+    KeyboardTheme.pastel => const Color(0xff8ed6ff),
+    KeyboardTheme.retro => const Color(0xff3f7cac),
+    KeyboardTheme.monochrome => light ? const Color(0xff7b8794) : const Color(0xff9aa5b1),
+    KeyboardTheme.gaming => const Color(0xff7c4dff),
+  };
+  Color get themedPanel => switch (o.keyboardTheme) {
+    KeyboardTheme.neon => const Color(0xff101827),
+    KeyboardTheme.pastel => light ? const Color(0xfffff5fb) : const Color(0xff292238),
+    KeyboardTheme.retro => light ? const Color(0xffffe9c7) : const Color(0xff30241f),
+    KeyboardTheme.monochrome => base,
+    KeyboardTheme.gaming => const Color(0xff171522),
+  };
+  Color get themedKey => switch (o.keyboardTheme) {
+    KeyboardTheme.neon => const Color(0xff202b3c),
+    KeyboardTheme.pastel => light ? const Color(0xffffe4f2) : const Color(0xff40334f),
+    KeyboardTheme.retro => light ? const Color(0xffffd6a5) : const Color(0xff4c352c),
+    KeyboardTheme.monochrome => light ? Colors.white : const Color(0xff363d4b),
+    KeyboardTheme.gaming => const Color(0xff29213b),
+  };
+  Color get themedSpecial => switch (o.keyboardTheme) {
+    KeyboardTheme.neon => const Color(0xff293d62),
+    KeyboardTheme.pastel => light ? const Color(0xffd8f3ff) : const Color(0xff4c4564),
+    KeyboardTheme.retro => light ? const Color(0xffc5dedd) : const Color(0xff31525b),
+    KeyboardTheme.monochrome => light ? const Color(0xffced7e4) : const Color(0xff272c38),
+    KeyboardTheme.gaming => const Color(0xff34264c),
+  };
+  BorderRadius get themedKeyRadius => switch (o.keyboardTheme) {
+    KeyboardTheme.neon => BorderRadius.circular(6),
+    KeyboardTheme.pastel => BorderRadius.circular(12),
+    KeyboardTheme.retro => BorderRadius.circular(3),
+    KeyboardTheme.monochrome => BorderRadius.circular(8),
+    KeyboardTheme.gaming => BorderRadius.circular(4),
+  };
+  double get themedBorderWidth => switch (o.keyboardTheme) {
+    KeyboardTheme.neon => 1.5,
+    KeyboardTheme.pastel => 1.25,
+    KeyboardTheme.retro => 1.75,
+    KeyboardTheme.monochrome => 1,
+    KeyboardTheme.gaming => 1.5,
+  };
+  Gradient? themedKeyGradient({required bool main, required bool special}) {
+    if (main) return null;
+    return switch (o.keyboardTheme) {
+      KeyboardTheme.neon => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [special ? const Color(0xff344d78) : const Color(0xff283850), const Color(0xff151d2d)],
+      ),
+      KeyboardTheme.pastel => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [special ? const Color(0xffd9f3f2) : const Color(0xffffd7ea), const Color(0xffc8b9ec)],
+      ),
+      KeyboardTheme.retro => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [special ? const Color(0xffc5dedd) : const Color(0xffffe7b8), special ? const Color(0xff6d9a99) : const Color(0xffd9b98b)],
+      ),
+      KeyboardTheme.monochrome => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [special ? const Color(0xfff4f0e6) : const Color(0xff5a6372), special ? const Color(0xffc9cdd3) : const Color(0xff262b34)],
+      ),
+      KeyboardTheme.gaming => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [special ? const Color(0xff4a3764) : const Color(0xff3b2d55), const Color(0xff201a30)],
+      ),
+    };
+  }
   final previews = <int, ({Rect rect, String label, Color color})>{};
   final dismissals = <int, Timer>{};
   void clearPreviews() {
@@ -468,7 +547,7 @@ class _BoardState extends State<Board> {
   }
 
   Widget panel(int i, double unit, Offset origin, ValueChanged<Offset> move) {
-    final accent = i == 0 ? mint : lilac;
+    final accent = i == 0 ? themePrimary : themeSecondary;
     final standard = [for (final row in rows[i]) row.split(' ')];
     final layout = layouts.draft ?? o.layout;
     final keys = layout?.panels[i] ?? standard;
@@ -491,13 +570,21 @@ class _BoardState extends State<Board> {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 46,
-            child: Row(
+    return Container(
+      decoration: BoxDecoration(
+        color: themedPanel,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 12),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        child: Column(
+          children: [
+            SizedBox(
+              height: 46,
+              child: Row(
               children: [
                 IconButton(
                   onPressed: settings,
@@ -579,8 +666,9 @@ class _BoardState extends State<Board> {
               ],
             ),
           ),
-          for (final (r, row) in keys.indexed) keyRow(r, row),
-        ],
+            for (final (r, row) in keys.indexed) keyRow(r, row),
+          ],
+        ),
       ),
     );
   }
@@ -611,13 +699,16 @@ class _BoardState extends State<Board> {
       '↑': Icons.arrow_upward,
       '↓': Icons.arrow_downward,
     };
+    final darkLabel = switch (o.keyboardTheme) {
+      KeyboardTheme.pastel || KeyboardTheme.retro => true,
+      KeyboardTheme.monochrome => main || key.length > 1,
+      _ => false,
+    };
     final ink = on
-        ? base
+        ? (darkLabel ? const Color(0xff17202b) : base)
         : main
-        ? accent
-        : light
-        ? const Color(0xff182231)
-        : Colors.white;
+        ? (darkLabel ? const Color(0xff17202b) : accent)
+        : (darkLabel ? const Color(0xff1b1d24) : Colors.white);
     return Builder(
       builder: (keyContext) => Listener(
         behavior: HitTestBehavior.opaque,
@@ -652,15 +743,39 @@ class _BoardState extends State<Board> {
             color: on
                 ? accent
                 : main
-                ? Color.alphaBlend(accent.withValues(alpha: .18), base)
+                ? Color.alphaBlend(accent.withValues(alpha: .18), themedPanel)
                 : key.length > 1
-                ? light
-                      ? const Color(0xffced7e4)
-                      : const Color(0xff272c38)
-                : light
-                ? Colors.white
-                : const Color(0xff363d4b),
-            borderRadius: BorderRadius.circular(8),
+                ? themedSpecial
+                : themedKey,
+            borderRadius: themedKeyRadius,
+            border: Border.all(
+              color: on ? themePrimary : themeSecondary.withValues(alpha: .16),
+              width: on ? 2 : themedBorderWidth,
+            ),
+            gradient: on
+                ? null
+                : themedKeyGradient(
+                    main: main,
+                    special: key.length > 1,
+                  ),
+            boxShadow: [
+              if (o.keyboardTheme == KeyboardTheme.neon && !on)
+                BoxShadow(color: accent.withValues(alpha: .32), blurRadius: 8),
+              if (o.keyboardTheme == KeyboardTheme.neon && !on)
+                const BoxShadow(color: Color(0x5500f5d4), blurRadius: 1, spreadRadius: 1),
+              if (o.keyboardTheme == KeyboardTheme.pastel && !on)
+                const BoxShadow(color: Color(0x40f6a6d7), blurRadius: 8, offset: Offset(0, 3)),
+              if (o.keyboardTheme == KeyboardTheme.retro && !on)
+                const BoxShadow(color: Color(0x66000000), blurRadius: 2, offset: Offset(0, 3)),
+              if (o.keyboardTheme == KeyboardTheme.retro && !on)
+                const BoxShadow(color: Color(0x55fff0d0), blurRadius: 1, spreadRadius: -1, offset: Offset(0, -1)),
+              if (o.keyboardTheme == KeyboardTheme.monochrome && !on)
+                const BoxShadow(color: Color(0x55000000), blurRadius: 2, offset: Offset(0, 2)),
+              if (o.keyboardTheme == KeyboardTheme.gaming && !on)
+                BoxShadow(color: themePrimary.withValues(alpha: .34), blurRadius: 9),
+              if (o.keyboardTheme == KeyboardTheme.gaming && !on)
+                const BoxShadow(color: Color(0x557c4dff), blurRadius: 1, spreadRadius: 1),
+            ],
           ),
           padding: const EdgeInsets.all(3),
           child: Center(
@@ -890,6 +1005,26 @@ class _BoardState extends State<Board> {
                   selected: {o.appearance},
                   onSelectionChanged: (v) =>
                       setState(() => o.appearance = v.single),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Keyboard theme',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final theme in KeyboardTheme.values)
+                      ChoiceChip(
+                        label: Text(
+                          theme.name[0].toUpperCase() + theme.name.substring(1),
+                        ),
+                        selected: o.keyboardTheme == theme,
+                        onSelected: (_) => setState(() => o.keyboardTheme = theme),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 slider('Opacity', o.opacity, 0, 100, '%', (v) => o.opacity = v),
