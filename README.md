@@ -28,11 +28,30 @@ The installer link becomes available with the first GitHub release.
 
 ![Dark theme with live key size, padding, opacity, and repeat controls above the keyboard](docs/settings.png)
 
-Twin Keys fits the primary display’s work area and adapts when Windows scaling changes. At **0% opacity**, taps pass through to the desktop. Use the shortcut or right-click the tray icon and choose **Show settings** to restore visibility.
+Twin Keys fits the primary display’s work area and adapts when Windows scaling changes. At **0% opacity**, both panels still accept taps. The gap between them stays clickable. Use the shortcut or right-click the tray icon and choose **Show settings** to raise the opacity.
+
+## Modifier keys
+
+Tap **Raw** beside Settings on either panel. The toggle controls both halves and remembers your choice.
+
+- **Off (default)** keeps the usual behavior. Tap a modifier for the next key or hold it while tapping another key on the keyboard.
+- **On** sends Ctrl, Shift, Alt and Win to Windows as soon as you press them and releases them when you lift your finger. You can hold Ctrl while clicking in another app without pressing a letter.
+
+Turning Raw off, hiding the keyboard or opening Settings releases held modifiers. Fn stays local to Twin Keys.
+
+## Custom layouts
+
+1. Open **Settings → Layouts** and choose **New** to copy the selected layout.
+2. Tap a key on either panel. Choose a replacement, select **Insert** to add a key after it, or tap the trash icon to remove it.
+3. Select **Save** to use the new layout. Pick **Standard** at any time to return to the built-in keyboard.
+
+Each half has five rows. Each row needs at least one key and can hold up to seven keys on the left or nine on the right. Custom keys use the available letters, digits, symbols, modifiers, navigation keys and F1 through F12.
+
+**Export** saves the selected layout as a JSON file. **Import** adds a separate copy and leaves existing layouts intact. Files contain the layout name and key rows. Your Windows startup, shortcut and feedback settings stay on your device.
 
 ## Typing tips
 
-- Tap a modifier before the next key, or hold it while typing with the other hand. Tap Win twice to open Start.
+- With Raw off, tap Win twice to open Start.
 - Use **Fn** for F1 through F12, Home, End, Page Up, Page Down, Insert, and Print Screen.
 - If another app takes your shortcut, close that app and choose **Retry**, or select another combination. Your saved shortcut survives the conflict.
 

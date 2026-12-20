@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
+import 'custom_layout.dart';
+
 enum Appearance { auto, light, dark }
 
 enum HotkeyModifier {
@@ -30,10 +32,15 @@ class Options {
         ].join(' + ');
 
   Appearance appearance = Appearance.auto;
+  bool rawModifiers = false;
   bool popups = true;
   double strength = 35, volume = 100;
   double opacity = 100, padding = 2, unit = 54, delay = 420, interval = 65;
   bool uniform = false, sound = false, vibration = false;
+  final layouts = <KeyLayout>[];
+  int selectedLayout = -1;
+  KeyLayout? get layout => selectedLayout < 0 ? null : layouts[selectedLayout];
+
   int shortcut = 75;
   final positions = [const Offset(0, 1), const Offset(1, 1)];
 
@@ -50,6 +57,7 @@ class Options {
           (m[name] as num? ?? fallback).clamp(min, max).toDouble();
       o.volume = read('volume', 100, 0, 100);
       o.strength = read('strength', 35, 1, 100);
+      o.rawModifiers = m['rawModifiers'] == true || m['modifierMode'] == 'hold';
       o.popups = m['popups'] != false;
       o.appearance = Appearance.values.firstWhere(
         (a) => a.name == m['theme'],
@@ -70,6 +78,19 @@ class Options {
         if (parsed.length >= 2) o.hotkeyModifiers = parsed;
       } else if (o.shortcut != 0 && o.shortcut != 75) {
         o.hotkeyModifiers = const {HotkeyModifier.ctrl, HotkeyModifier.alt};
+      }
+      if (m['layouts'] case final List savedLayouts) {
+        for (final (index, data) in savedLayouts.indexed) {
+          try {
+            final layout = KeyLayout.parse(data);
+            if (m['selectedLayout'] == index) {
+              o.selectedLayout = o.layouts.length;
+            }
+            o.layouts.add(layout);
+          } on FormatException {
+            continue;
+          }
+        }
       }
       o.uniform = m['uniform'] == true;
       o.sound = m['sound'] == true;
@@ -96,6 +117,7 @@ class Options {
   String snapshot() => jsonEncode({
     'volume': volume,
     'strength': strength,
+    'rawModifiers': rawModifiers,
     'popups': popups,
     'theme': appearance.name,
     'opacity': opacity,
@@ -104,6 +126,8 @@ class Options {
     'delay': delay,
     'interval': interval,
     'uniform': uniform,
+    'layouts': layouts,
+    'selectedLayout': selectedLayout,
     'sound': sound,
     'vibration': vibration,
     'shortcut': shortcut,

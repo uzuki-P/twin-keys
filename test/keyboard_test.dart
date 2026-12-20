@@ -1,3 +1,4 @@
+import 'package:twin_keys/custom_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twin_keys/main.dart';
@@ -6,6 +7,7 @@ import 'package:twin_keys/options.dart';
 void main() {
   final previews = <String?>[];
   final frames = <List<int>>[];
+  final holds = <List<int>>[];
   final sent = <List<int>>[];
   final shortcuts = <List<int>>[];
   bool allowShortcut = true;
@@ -20,6 +22,7 @@ void main() {
     blocked = false;
     allowShortcut = true;
     allowPress = true;
+    holds.clear();
     sent.clear();
     frames.clear();
     previews.clear();
@@ -45,6 +48,7 @@ void main() {
           if (call.method == 'frame') {
             frames.add(List<int>.from(call.arguments));
           }
+          if (call.method == 'hold') holds.add(List<int>.from(call.arguments));
           if (call.method == 'press') {
             sent.add(List<int>.from(call.arguments));
             return allowPress;
@@ -138,7 +142,7 @@ void main() {
   });
 
   testWidgets(
-    'Zero opacity keeps settings visible and feedback is configurable',
+    'Zero opacity keeps both panels interactive and Settings visible',
     (tester) async {
       final options = Options()
         ..opacity = 0
@@ -147,7 +151,8 @@ void main() {
         ..interval = 100
         ..delay = 250;
       await tester.pumpWidget(TwinKeys(options: options));
-      expect(frames.last.first, 0);
+      expect(frames.last.first, 1);
+      expect(frames.last.length, 10);
       final touch = await tester.startGesture(tester.getCenter(find.text('a')));
       await tester.pump(const Duration(milliseconds: 349));
       expect(sent, [
@@ -163,6 +168,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(frames.last.first, 255);
       expect(find.text('0%'), findsOneWidget);
+      expect(Options.load(previews.last).opacity, 0);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(frames.last.first, 1);
+      expect(frames.last.length, 10);
+      expect(options.opacity, 0);
     },
   );
 
@@ -612,4 +623,105 @@ void main() {
       }
     },
   );
+
+  testWidgets('Raw toggle is shared and sends Ctrl down immediately, then up', (
+    tester,
+  ) async {
+    final o = Options();
+    await tester.pumpWidget(TwinKeys(options: o));
+    final toggle = find.byTooltip('Raw modifiers');
+    expect(toggle, findsNWidgets(2));
+    await tester.tap(toggle.last);
+    await tester.pumpAndSettle();
+    expect(Options.load(o.snapshot()).rawModifiers, isTrue);
+    final pointer = await tester.startGesture(
+      tester.getCenter(find.text('Ctrl').first),
+    );
+    expect(holds.single, [17]);
+    await tester.pump(const Duration(milliseconds: 500));
+    await pointer.up();
+    expect(holds.last, isEmpty);
+    await tester.tap(find.text('p'));
+    expect(sent.last, [0, 0, 80]);
+    await tester.tap(toggle.first);
+    expect(o.rawModifiers, isFalse);
+  });
+
+  testWidgets('Off keeps long taps one-shot without pressing Ctrl in Windows', (
+    tester,
+  ) async {
+    await tester.pumpWidget(TwinKeys(options: Options()));
+    await tester.longPress(find.text('Ctrl').first);
+    expect(holds, isEmpty);
+    await tester.tap(find.text('p'));
+    await tester.tap(find.text('p'));
+    expect(sent, [
+      [0, 0, 17, 80],
+      [0, 0, 80],
+    ]);
+  });
+
+  testWidgets('Raw holds release on cancellation, toggle and Settings', (
+    tester,
+  ) async {
+    final o = Options()..rawModifiers = true;
+    await tester.pumpWidget(TwinKeys(options: o));
+    final alt = await tester.startGesture(
+      tester.getCenter(find.text('Alt').first),
+    );
+    expect(holds.last, [18]);
+    await alt.cancel();
+    expect(holds.last, isEmpty);
+    final ctrl = await tester.startGesture(
+      tester.getCenter(find.text('Ctrl').first),
+    );
+    expect(holds.last, [17]);
+    await tester.tap(find.byTooltip('Raw modifiers').last);
+    await tester.pumpAndSettle();
+    expect(holds.last, isEmpty);
+    await ctrl.up();
+    await tester.tap(find.byTooltip('Raw modifiers').first);
+    await tester.pumpAndSettle();
+    final shift = await tester.startGesture(
+      tester.getCenter(find.text('Shift').first),
+    );
+    expect(holds.last, [16]);
+    await tester.tap(find.byTooltip('Settings').last);
+    await tester.pumpAndSettle();
+    expect(holds.last, isEmpty);
+    await shift.up();
+  });
+  testWidgets('Copying Standard preserves arrow and modifier positions', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 752);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final o = Options();
+    await tester.pumpWidget(TwinKeys(options: o));
+    Rect r(String t) => t == '↑'
+        ? tester.getRect(find.byIcon(Icons.arrow_upward))
+        : t == '←'
+        ? tester.getRect(find.byIcon(Icons.arrow_back))
+        : tester.getRect(find.text(t).last);
+    final before = [
+      r('↑'),
+      r('Shift'),
+      r('Ctrl'),
+      r('←'),
+      tester.getRect(find.byIcon(Icons.arrow_downward)),
+    ];
+    o.layouts.add(KeyLayout.standard('Custom', false));
+    o.selectedLayout = 0;
+    await tester.pumpWidget(TwinKeys(key: UniqueKey(), options: o));
+    await tester.pumpAndSettle();
+    final after = [
+      r('↑'),
+      r('Shift'),
+      r('Ctrl'),
+      r('←'),
+      tester.getRect(find.byIcon(Icons.arrow_downward)),
+    ];
+    expect(after, before);
+  });
 }

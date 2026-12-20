@@ -5,6 +5,7 @@
 #include <flutter/flutter_view_controller.h>
 
 #include <memory>
+#include <vector>
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
@@ -44,6 +45,8 @@ class FlutterWindow : public Win32Window {
   bool ready_ = false, vibrating_ = false;
   void Toggle();
   void StopPulse();
+  std::vector<int32_t> held_;
+  bool SetHeld(const std::vector<int32_t>& keys);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

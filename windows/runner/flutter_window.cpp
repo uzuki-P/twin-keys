@@ -1,6 +1,9 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <algorithm>
+#include <commdlg.h>
+#include "utils.h"
 #include <xinput.h>
 #include <mmsystem.h>
 #include "resource.h"
@@ -9,6 +12,35 @@ using Value = flutter::EncodableValue;
 #include "flutter/generated_plugin_registrant.h"
 
 namespace {
+INPUT KeyEvent(int key, bool up) {
+  INPUT e{};
+  e.type = INPUT_KEYBOARD;
+  e.ki.wVk = static_cast<WORD>(key);
+  e.ki.wScan = static_cast<WORD>(MapVirtualKey(key, MAPVK_VK_TO_VSC));
+  e.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+  if ((key >= VK_PRIOR && key <= VK_DOWN) || key == VK_INSERT ||
+      key == VK_DELETE || key == VK_LWIN || key == VK_SNAPSHOT) {
+    e.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+  }
+  return e;
+}
+
+std::wstring PickLayout(HWND owner, bool save) {
+  wchar_t path[32768]{};
+  if (save) wcscpy_s(path, L"Twin Keys.json");
+  OPENFILENAMEW dialog{};
+  dialog.lStructSize = sizeof(dialog);
+  dialog.hwndOwner = owner;
+  dialog.lpstrFile = path;
+  dialog.nMaxFile = _countof(path);
+  dialog.lpstrFilter = L"Twin Keys layouts (*.json)\0*.json\0";
+  dialog.lpstrDefExt = L"json";
+  dialog.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_EXPLORER |
+                 (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+  const BOOL ok = save ? GetSaveFileNameW(&dialog) : GetOpenFileNameW(&dialog);
+  return ok ? path : L"";
+}
+
 std::optional<bool> StartWithWindows(const bool* enabled, bool& tray) {
   constexpr auto key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
   constexpr auto name = L"TwinKeys";
@@ -120,7 +152,17 @@ bool FlutterWindow::OnCreate() {
       &flutter::StandardMethodCodec::GetInstance());
   channel_->SetMethodCallHandler([this, hwnd](const auto& call, auto result) {
     const auto& name = call.method_name();
-    if (name == "startWithWindows" && !owner_) {
+    if (name == "layoutFile") {
+      const auto path = PickLayout(hwnd, std::get<bool>(*call.arguments()));
+      if (!path.empty()) {
+        result->Success(Value(Utf8FromUtf16(path.c_str())));
+      } else if (CommDlgExtendedError()) {
+        result->Error("dialog", "Could not open file picker");
+      } else {
+        result->Success();
+      }
+      return;
+    } else if (name == "startWithWindows" && !owner_) {
       const auto mode = std::get_if<std::string>(call.arguments());
       bool tray = mode && *mode == "tray";
       const bool enable = true;
@@ -151,7 +193,10 @@ bool FlutterWindow::OnCreate() {
       PostMessage(hwnd, WM_CLOSE, 0, 0);
     } else {
       const auto& a = std::get<std::vector<int32_t>>(*call.arguments());
-      if (name == "frame") {
+      if (name == "hold") {
+        result->Success(Value((a.empty() || IsWindowVisible(hwnd)) && SetHeld(a)));
+        return;
+      } else if (name == "frame") {
         HRGN region = CreateRectRgn(0, 0, 0, 0);
         for (size_t i = 2; i + 3 < a.size(); i += 4) {
           HRGN panel = CreateRoundRectRgn(a[i], a[i+1], a[i+2]+1, a[i+3]+1, a[1], a[1]);
@@ -193,16 +238,9 @@ bool FlutterWindow::OnCreate() {
       } else if (name == "press") {
         std::vector<INPUT> events;
         auto append = [&](int key, bool up) {
-          INPUT e{};
-          e.type = INPUT_KEYBOARD;
-          e.ki.wVk = static_cast<WORD>(key);
-          e.ki.wScan = static_cast<WORD>(MapVirtualKey(key, MAPVK_VK_TO_VSC));
-          e.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
-          if ((key >= VK_PRIOR && key <= VK_DOWN) || key == VK_INSERT ||
-              key == VK_DELETE || key == VK_LWIN || key == VK_SNAPSHOT) {
-            e.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+          if (std::find(held_.begin(), held_.end(), key) == held_.end()) {
+            events.push_back(KeyEvent(key, up));
           }
-          events.push_back(e);
         };
         for (size_t i = 2; i < a.size(); ++i) append(a[i], false);
         for (size_t i = a.size(); i > 2; --i) append(a[i-1], true);
@@ -252,6 +290,32 @@ void FlutterWindow::UpdatePreview() {
   if (preview_->ready_ && !IsWindowVisible(preview_->GetHandle())) preview_->Show();
 }
 
+bool FlutterWindow::SetHeld(const std::vector<int32_t>& keys) {
+  bool ok = true;
+  for (auto it = held_.begin(); it != held_.end();) {
+    if (std::find(keys.begin(), keys.end(), *it) == keys.end()) {
+      auto event = KeyEvent(*it, true);
+      if (SendInput(1, &event, sizeof(INPUT))) {
+        it = held_.erase(it);
+        continue;
+      }
+      ok = false;
+    }
+    ++it;
+  }
+  for (const auto key : keys) {
+    if (key != VK_SHIFT && key != VK_CONTROL && key != VK_MENU && key != VK_LWIN) continue;
+    if (std::find(held_.begin(), held_.end(), key) != held_.end()) continue;
+    auto event = KeyEvent(key, false);
+    if (SendInput(1, &event, sizeof(INPUT))) {
+      held_.push_back(key);
+    } else {
+      ok = false;
+    }
+  }
+  return ok;
+}
+
 void FlutterWindow::StopPulse() {
   if (!vibrating_) return;
   KillTimer(GetHandle(), 1);
@@ -263,7 +327,7 @@ void FlutterWindow::StopPulse() {
 void FlutterWindow::Toggle() {
   BYTE alpha = 255;
   GetLayeredWindowAttributes(GetHandle(), nullptr, &alpha, nullptr);
-  if (alpha == 0) {
+  if (alpha <= 1) {
     channel_->InvokeMethod("settings", nullptr);
     Show();
   } else if (IsWindowVisible(GetHandle())) {
@@ -275,6 +339,7 @@ void FlutterWindow::Toggle() {
 }
 
 void FlutterWindow::OnDestroy() {
+  SetHeld({});
   StopPulse();
   if (preview_) {
     preview_->Destroy();
@@ -326,6 +391,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       UpdatePreview();
       return 0;
     case WM_SHOWWINDOW:
+      if (!wparam) SetHeld({});
       if (!owner_ && preview_) PostMessage(hwnd, WM_APP + 3, 0, 0);
       break;
     case WM_TIMER:

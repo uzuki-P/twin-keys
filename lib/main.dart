@@ -5,8 +5,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
+import 'custom_layout.dart';
 import 'layout.dart';
 import 'options.dart';
+
+part 'layout_editor.dart';
 
 const bridge = MethodChannel('twin');
 void main(List<String> args) => runApp(
@@ -82,6 +85,9 @@ class _BoardState extends State<Board> {
   static const inputError = 'Windows blocked input.';
   static const saveError = 'Could not save settings.';
   String? warning;
+  final layouts = _Layouts();
+  void refreshLayouts(VoidCallback action) => setState(action);
+  final nativeHolds = <int>{};
   final latched = <String>{};
   final pointers = <int, String>{};
   final repeats = <int, Timer>{};
@@ -163,6 +169,25 @@ class _BoardState extends State<Board> {
     }
   }
 
+  Future<void> syncHolds() async {
+    final keys = <String>{
+      for (final id in nativeHolds)
+        if (pointers[id] != null) pointers[id]!,
+    };
+    final ok = await bridge.invokeMethod<bool>(
+      'hold',
+      Int32List.fromList(keys.map(vk).toList()),
+    );
+    if (mounted && ok == false) setState(() => warning = inputError);
+  }
+
+  void clearHolds() {
+    latched.clear();
+    if (nativeHolds.isEmpty) return;
+    nativeHolds.clear();
+    syncHolds();
+  }
+
   void cancel() {
     grabs.clear();
     clearPreviews();
@@ -170,7 +195,7 @@ class _BoardState extends State<Board> {
       t.cancel();
     }
     repeats.clear();
-    latched.clear();
+    clearHolds();
     pointers.clear();
     used.clear();
     if (mounted) setState(() {});
@@ -178,6 +203,7 @@ class _BoardState extends State<Board> {
 
   @override
   void dispose() {
+    clearHolds();
     clearPreviews();
     bridge.setMethodCallHandler(null);
     for (final t in repeats.values) {
@@ -210,6 +236,10 @@ class _BoardState extends State<Board> {
   void down(int id, String key) {
     setState(() => pointers[id] = key);
     if (modifiers.contains(key)) {
+      if (o.rawModifiers && key != 'Fn') {
+        nativeHolds.add(id);
+        syncHolds();
+      }
       if (o.sound || o.vibration) emit([]);
       return;
     }
@@ -255,9 +285,11 @@ class _BoardState extends State<Board> {
     }
     setState(() {
       final key = pointers.remove(id);
+      final held = nativeHolds.remove(id);
       if (key != null &&
           modifiers.contains(key) &&
           !used.remove(id) &&
+          !held &&
           !cancelled) {
         if (!latched.remove(key)) {
           latched.add(key);
@@ -265,6 +297,7 @@ class _BoardState extends State<Board> {
           emit([vk(key)]);
         }
       }
+      if (held) syncHolds();
     });
   }
 
@@ -273,6 +306,7 @@ class _BoardState extends State<Board> {
       bridge.invokeMethod('done');
       return;
     }
+    if (layouts.open) return;
     cancel();
     choosingShortcut = false;
     setState(() => editing = !editing);
@@ -331,8 +365,8 @@ class _BoardState extends State<Board> {
       }
     }
     final controls = editing && !widget.preview;
-    final separate = controls && o.opacity > 0 && o.opacity < 100;
-    final visible = !controls || o.opacity == 100;
+    final separate = controls && !layouts.open && o.opacity < 100;
+    final visible = layouts.open || !controls || o.opacity == 100;
     final nextPreview = separate ? o.snapshot() : null;
     if (lastPreview != nextPreview) {
       lastPreview = nextPreview;
@@ -348,7 +382,8 @@ class _BoardState extends State<Board> {
       for (final bubble in previews.values) bubble.rect,
     ];
     final frame = [
-      controls ? 255 : (o.opacity * 2.55).round(),
+      // Windows skips hit testing for layered windows at alpha zero.
+      controls ? 255 : max(1, (o.opacity * 2.55).round()),
       (32 * ratio).round(),
       for (final r in regions)
         for (final n in [r.left, r.top, r.right, r.bottom]) (n * ratio).round(),
@@ -434,6 +469,18 @@ class _BoardState extends State<Board> {
 
   Widget panel(int i, double unit, Offset origin, ValueChanged<Offset> move) {
     final accent = i == 0 ? mint : lilac;
+    final standard = [
+      for (final row in panelRows(i, o.uniform)) row.split(' '),
+    ];
+    final keys = (layouts.draft ?? o.layout)?.panels[i] ?? standard;
+    bool fixedSlot(int r, int k) {
+      // Reserve the original arrow cluster only where it still fits.
+      if (i != 1 || keys[r].length != standard[r].length) return false;
+      final key = keys[r][k];
+      return key == standard[r][k] &&
+          const {'←', '↑', '↓', '→', 'Shift', 'Ctrl'}.contains(key);
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       child: Column(
@@ -447,6 +494,41 @@ class _BoardState extends State<Board> {
                   tooltip: 'Settings',
                   icon: Icon(Icons.tune_rounded, color: accent, size: 21),
                 ),
+                if (!editing)
+                  Semantics(
+                    toggled: o.rawModifiers,
+                    child: IconButton(
+                      tooltip: 'Raw modifiers',
+                      style: IconButton.styleFrom(
+                        backgroundColor: o.rawModifiers ? accent : null,
+                        foregroundColor: o.rawModifiers ? base : null,
+                        padding: const EdgeInsets.all(3),
+                      ),
+                      onPressed: () {
+                        cancel();
+                        setState(() => o.rawModifiers = !o.rawModifiers);
+                        save();
+                      },
+                      icon: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.touch_app_outlined, size: 17),
+                            Text(
+                              'Raw',
+                              style: TextStyle(
+                                color: o.rawModifiers ? base : null,
+                                fontSize: 11,
+                                height: 1.1,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 Expanded(
                   child: Listener(
                     behavior: HitTestBehavior.opaque,
@@ -487,7 +569,7 @@ class _BoardState extends State<Board> {
               ],
             ),
           ),
-          for (final row in panelRows(i, o.uniform))
+          for (final (r, row) in keys.indexed)
             SizedBox(
               height: unit,
               child: Row(
@@ -495,18 +577,16 @@ class _BoardState extends State<Board> {
                     ? MainAxisAlignment.start
                     : MainAxisAlignment.end,
                 children: [
-                  for (final key in row.split(' '))
-                    if (o.uniform ||
-                        '←↑↓→'.contains(key) ||
-                        i == 1 && (key == 'Shift' || key == 'Ctrl'))
+                  for (final (k, key) in row.indexed)
+                    if (o.uniform || fixedSlot(r, k))
                       SizedBox(
                         width: !o.uniform && key == 'Shift' ? unit * 2 : unit,
-                        child: cap(key, accent, unit),
+                        child: customCap(i, r, k, key, accent, unit),
                       )
                     else
                       Expanded(
                         flex: (units(key) * 2).round(),
-                        child: cap(key, accent, unit),
+                        child: customCap(i, r, k, key, accent, unit),
                       ),
                 ],
               ),
@@ -553,6 +633,7 @@ class _BoardState extends State<Board> {
       builder: (keyContext) => Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (e) {
+          if (layouts.open) return;
           if (o.popups &&
               key.length == 1 &&
               !icons.containsKey(key) &&
@@ -673,6 +754,7 @@ class _BoardState extends State<Board> {
             onChanged: (v) => setState(() => change(v)),
           ),
         );
+    if (layouts.open) return layoutEditor();
     if (choosingShortcut) {
       return Padding(
         padding: const EdgeInsets.all(18),
@@ -776,9 +858,20 @@ class _BoardState extends State<Board> {
               const Expanded(
                 child: Text(
                   'Twin Keys',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600),
                 ),
               ),
+              TextButton.icon(
+                label: const Text('Layouts'),
+                icon: const Icon(Icons.dashboard_customize_outlined, size: 18),
+                onPressed: () {
+                  cancel();
+                  setState(() => layouts.open = true);
+                },
+              ),
+              const SizedBox(width: 6),
               FilledButton(onPressed: settings, child: const Text('Done')),
             ],
           ),
@@ -815,7 +908,7 @@ class _BoardState extends State<Board> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      'Right-click the tray icon to restore visibility.',
+                      'Keys still respond at 0%. Right-click the tray icon to show Settings.',
                       style: TextStyle(color: mint),
                     ),
                   ),
