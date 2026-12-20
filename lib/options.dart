@@ -5,6 +5,7 @@ import 'dart:ui';
 import 'custom_layout.dart';
 
 enum Appearance { auto, light, dark }
+enum KeyboardTheme { neon, pastel, retro, monochrome, gaming }
 
 enum HotkeyModifier {
   ctrl('Ctrl', 2),
@@ -32,10 +33,12 @@ class Options {
         ].join(' + ');
 
   Appearance appearance = Appearance.auto;
+  KeyboardTheme keyboardTheme = KeyboardTheme.neon;
   bool rawModifiers = false;
   bool popups = true;
   double strength = 35, volume = 100;
   double opacity = 100, padding = 2, unit = 54, delay = 420, interval = 65;
+  double maxWidthLeft = 0, maxWidthRight = 0;
   bool sound = false, vibration = false;
   final layouts = <KeyLayout>[];
   int selectedLayout = -1;
@@ -72,9 +75,15 @@ class Options {
         (a) => a.name == m['theme'],
         orElse: () => Appearance.auto,
       );
+      o.keyboardTheme = KeyboardTheme.values.firstWhere(
+        (t) => t.name == m['keyboardTheme'] || t.name == m['themeName'],
+        orElse: () => KeyboardTheme.neon,
+      );
       o.opacity = read('opacity', 100, 0, 100);
       o.padding = read('padding', 2, 0, 8);
       o.unit = read('unit', 54, 34, 90);
+      o.maxWidthLeft = read('maxWidthLeft', 0, 0, 1200);
+      o.maxWidthRight = read('maxWidthRight', 0, 0, 1200);
       o.delay = read('delay', 420, 150, 1000);
       o.interval = read('interval', 65, 25, 300);
       o.shortcut = read('shortcut', 75, 0, 90).round();
@@ -143,9 +152,12 @@ class Options {
     'rawModifiers': rawModifiers,
     'popups': popups,
     'theme': appearance.name,
+    'keyboardTheme': keyboardTheme.name,
     'opacity': opacity,
     'padding': padding,
     'unit': unit,
+    'maxWidthLeft': maxWidthLeft,
+    'maxWidthRight': maxWidthRight,
     'delay': delay,
     'interval': interval,
     'layouts': layouts,

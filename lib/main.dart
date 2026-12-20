@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'custom_layout.dart';
+import 'keycap_3d.dart';
 import 'layout.dart';
 import 'options.dart';
 
@@ -43,6 +44,20 @@ class _BoardState extends State<Board> {
   Color get base => light ? const Color(0xffe4e9f1) : const Color(0xff14171f);
   Color get mint => light ? const Color(0xff00695e) : const Color(0xff6cead4);
   Color get lilac => light ? const Color(0xff6641af) : const Color(0xffc4aeff);
+  Color get themeAccent => switch (o.keyboardTheme) {
+    KeyboardTheme.neon => const Color(0xff20e7ff),
+    KeyboardTheme.pastel => const Color(0xfff39acb),
+    KeyboardTheme.retro => const Color(0xfff06420),
+    KeyboardTheme.monochrome => const Color(0xfff3eee1),
+    KeyboardTheme.gaming => const Color(0xffff23c8),
+  };
+  Color get themeSecondary => switch (o.keyboardTheme) {
+    KeyboardTheme.neon => const Color(0xffa747ff),
+    KeyboardTheme.pastel => const Color(0xffb8a7f4),
+    KeyboardTheme.retro => const Color(0xffd8b982),
+    KeyboardTheme.monochrome => const Color(0xff9298a6),
+    KeyboardTheme.gaming => const Color(0xff6d32ff),
+  };
   final previews = <int, ({Rect rect, String label, Color color})>{};
   final dismissals = <int, Timer>{};
   void clearPreviews() {
@@ -325,10 +340,15 @@ class _BoardState extends State<Board> {
     };
     final screen = MediaQuery.sizeOf(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final unit = min(
+    final widthLimits = [o.maxWidthLeft, o.maxWidthRight];
+    final scaleLimits = <double>[
       o.unit,
-      min((screen.width - 56) / 16, (screen.height - (editing ? 284 : 74)) / 5),
-    ).clamp(1.0, 90.0);
+      (screen.width - 56) / 16,
+      (screen.height - (editing ? 284 : 74)) / 5,
+      for (final (i, maximum) in widthLimits.indexed)
+        if (maximum > 0) (maximum - 16) / (7 + i * 2),
+    ];
+    final unit = scaleLimits.reduce(min).clamp(1.0, 90.0);
     final area = Offset.zero & screen;
     final rects = [
       for (int i = 0; i < 2; i++)
@@ -468,7 +488,8 @@ class _BoardState extends State<Board> {
   }
 
   Widget panel(int i, double unit, Offset origin, ValueChanged<Offset> move) {
-    final accent = i == 0 ? mint : lilac;
+    final accent = i == 0 ? themeAccent : themeSecondary;
+    final style = BoardThemeStyle.forTheme(o.keyboardTheme, i);
     final standard = [for (final row in rows[i]) row.split(' ')];
     final layout = layouts.draft ?? o.layout;
     final keys = layout?.panels[i] ?? standard;
@@ -484,25 +505,83 @@ class _BoardState extends State<Board> {
             for (final (k, key) in row.indexed)
               SizedBox(
                 width: unit * widths[k],
-                child: customCap(i, r, k, key, accent, unit, widths[k]),
+                child: customCap(
+                  i,
+                  r,
+                  k,
+                  key,
+                  accent,
+                  unit,
+                  widths[k],
+                  rowLength: row.length,
+                ),
               ),
           ],
         ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [style.outerTop, style.outerBottom],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: style.outerBorder.withValues(alpha: .72),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .58),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+          ),
+          BoxShadow(
+            color: style.accentGlow.withValues(alpha: .22),
+            blurRadius: 14,
+            spreadRadius: -2,
+          ),
+        ],
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border(
+          top: BorderSide(
+            color: style.outerHighlight.withValues(alpha: .55),
+            width: 1.5,
+          ),
+          left: BorderSide(
+            color: style.outerHighlight.withValues(alpha: .22),
+            width: 1,
+          ),
+          right: BorderSide(
+            color: Colors.black.withValues(alpha: .35),
+            width: 1,
+          ),
+          bottom: BorderSide(
+            color: Colors.black.withValues(alpha: .5),
+            width: 2,
+          ),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(3.5, 0, 3.5, 3.5),
       child: Column(
         children: [
           SizedBox(
-            height: 46,
+            height: 41,
             child: Row(
               children: [
                 IconButton(
                   onPressed: settings,
                   tooltip: 'Settings',
-                  icon: Icon(Icons.tune_rounded, color: accent, size: 21),
+                  icon: Icon(
+                    Icons.tune_rounded,
+                    color: style.headerIcon,
+                    size: 20,
+                  ),
                 ),
                 if (!editing)
                   Semantics(
@@ -511,7 +590,9 @@ class _BoardState extends State<Board> {
                       tooltip: 'Raw modifiers',
                       style: IconButton.styleFrom(
                         backgroundColor: o.rawModifiers ? accent : null,
-                        foregroundColor: o.rawModifiers ? base : null,
+                        foregroundColor: o.rawModifiers
+                            ? base
+                            : style.headerIcon.withValues(alpha: .85),
                         padding: const EdgeInsets.all(3),
                       ),
                       onPressed: () {
@@ -524,11 +605,13 @@ class _BoardState extends State<Board> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.touch_app_outlined, size: 17),
+                            const Icon(Icons.touch_app_outlined, size: 16),
                             Text(
                               'Raw',
                               style: TextStyle(
-                                color: o.rawModifiers ? base : null,
+                                color: o.rawModifiers
+                                    ? base
+                                    : style.headerIcon.withValues(alpha: .85),
                                 fontSize: 11,
                                 height: 1.1,
                                 fontWeight: FontWeight.w600,
@@ -559,13 +642,22 @@ class _BoardState extends State<Board> {
                               warning!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: style.headerIcon),
                             )
                           : Container(
                               width: 48,
                               height: 5,
                               decoration: BoxDecoration(
-                                color: accent.withValues(alpha: .65),
+                                color: style.handleColor.withValues(alpha: .78),
                                 borderRadius: BorderRadius.circular(5),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: style.accentGlow.withValues(
+                                      alpha: .35,
+                                    ),
+                                    blurRadius: 6,
+                                  ),
+                                ],
                               ),
                             ),
                     ),
@@ -574,18 +666,47 @@ class _BoardState extends State<Board> {
                 IconButton(
                   tooltip: 'Hide',
                   onPressed: () => bridge.invokeMethod('hide'),
-                  icon: const Icon(Icons.keyboard_hide_outlined, size: 21),
+                  icon: Icon(
+                    Icons.keyboard_hide_outlined,
+                    color: style.headerIcon.withValues(alpha: .85),
+                    size: 20,
+                  ),
                 ),
               ],
             ),
           ),
-          for (final (r, row) in keys.indexed) keyRow(r, row),
+          Container(
+            decoration: BoxDecoration(
+              color: style.deckColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: style.deckBorder, width: 1),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: .45),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
+                ),
+              ],
+            ),
+            padding: const EdgeInsets.all(2),
+            child: Column(
+              children: [for (final (r, row) in keys.indexed) keyRow(r, row)],
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget cap(String key, Color accent, double unit) {
+  Widget cap(
+    String key,
+    Color accent,
+    double unit, {
+    int side = 0,
+    int row = 0,
+    int column = 0,
+    int rowLength = 7,
+  }) {
     final mods = active;
     final on =
         pointers.containsValue(key) ||
@@ -600,7 +721,6 @@ class _BoardState extends State<Board> {
             : key.length == 1 && shifted == caps
             ? key.toLowerCase()
             : key);
-    final main = key == 'Space' || key == 'Enter';
     const icons = {
       'Back': Icons.backspace_outlined,
       'Win': Icons.window_rounded,
@@ -611,13 +731,15 @@ class _BoardState extends State<Board> {
       '↑': Icons.arrow_upward,
       '↓': Icons.arrow_downward,
     };
-    final ink = on
-        ? base
-        : main
-        ? accent
-        : light
-        ? const Color(0xff182231)
-        : Colors.white;
+    final palette = KeycapPalette.resolve(
+      theme: o.keyboardTheme,
+      keyName: key,
+      side: side,
+      row: row,
+      column: column,
+      rowLength: rowLength,
+    );
+    final ink = on ? palette.pressedText : palette.textColor;
     return Builder(
       builder: (keyContext) => Listener(
         behavior: HitTestBehavior.opaque,
@@ -645,29 +767,16 @@ class _BoardState extends State<Board> {
         },
         onPointerUp: (e) => up(e.pointer),
         onPointerCancel: (e) => up(e.pointer, cancelled: true),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 65),
-          margin: EdgeInsets.all(min(unit * .17, o.padding)),
-          decoration: BoxDecoration(
-            color: on
-                ? accent
-                : main
-                ? Color.alphaBlend(accent.withValues(alpha: .18), base)
-                : key.length > 1
-                ? light
-                      ? const Color(0xffced7e4)
-                      : const Color(0xff272c38)
-                : light
-                ? Colors.white
-                : const Color(0xff363d4b),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          padding: const EdgeInsets.all(3),
+        child: Keycap3D(
+          palette: palette,
+          pressed: on,
+          unit: unit,
+          margin: o.padding,
           child: Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: icons.containsKey(label)
-                  ? Icon(icons[label], size: 21, color: ink)
+                  ? Icon(icons[label], size: 20, color: ink)
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -675,18 +784,30 @@ class _BoardState extends State<Board> {
                           Text(
                             shifted ? key : symbols[key]!,
                             style: TextStyle(
-                              color: ink.withValues(alpha: .7),
+                              color: ink.withValues(alpha: .72),
                               height: 1,
-                              fontSize: 12,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         Text(
                           label,
                           style: TextStyle(
                             color: ink,
-                            fontSize: label.length > 1 ? 14 : 19,
-                            fontWeight: FontWeight.w500,
-                            height: 1.15,
+                            fontSize: label.length > 1 ? 13.5 : 18,
+                            fontWeight: FontWeight.w600,
+                            height: 1.1,
+                            shadows: o.keyboardTheme == KeyboardTheme.neon &&
+                                    !on
+                                ? [
+                                    Shadow(
+                                      color: palette.glowColor.withValues(
+                                        alpha: .55,
+                                      ),
+                                      blurRadius: 6,
+                                    ),
+                                  ]
+                                : null,
                           ),
                         ),
                       ],
@@ -743,6 +864,34 @@ class _BoardState extends State<Board> {
             onChanged: (v) => setState(() => change(v)),
           ),
         );
+    Widget widthPicker(
+      String name,
+      double value,
+      ValueChanged<double> change,
+    ) => SizedBox(
+      height: 52,
+      child: Row(
+        children: [
+          SizedBox(width: 108, child: Text(name)),
+          const Spacer(),
+          DropdownButton<double>(
+            value: value,
+            underline: const SizedBox.shrink(),
+            items: const [0, 420, 480, 540, 600, 720]
+                .map(
+                  (width) => DropdownMenuItem<double>(
+                    value: width.toDouble(),
+                    child: Text(width == 0 ? 'Auto' : '$width px'),
+                  ),
+                )
+                .toList(),
+            onChanged: (next) {
+              if (next != null) setState(() => change(next));
+            },
+          ),
+        ],
+      ),
+    );
     if (layouts.open) return layoutEditor();
     if (choosingShortcut) {
       return Padding(
@@ -891,6 +1040,31 @@ class _BoardState extends State<Board> {
                   onSelectionChanged: (v) =>
                       setState(() => o.appearance = v.single),
                 ),
+                const SizedBox(height: 12),
+                Text(
+                  'Keyboard theme',
+                  style: TextStyle(
+                    color: themeAccent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final theme in KeyboardTheme.values)
+                      ChoiceChip(
+                        label: Text(
+                          theme.name[0].toUpperCase() + theme.name.substring(1),
+                        ),
+                        selected: o.keyboardTheme == theme,
+                        selectedColor: themeAccent.withValues(alpha: .28),
+                        side: BorderSide(color: themeAccent.withValues(alpha: .5)),
+                        onSelected: (_) => setState(() => o.keyboardTheme = theme),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 slider('Opacity', o.opacity, 0, 100, '%', (v) => o.opacity = v),
                 if (o.opacity == 0)
@@ -902,6 +1076,12 @@ class _BoardState extends State<Board> {
                     ),
                   ),
                 slider('Key size', o.unit, 34, 90, ' px', (v) => o.unit = v),
+                widthPicker('Left max width', o.maxWidthLeft, (v) {
+                  o.maxWidthLeft = v;
+                }),
+                widthPicker('Right max width', o.maxWidthRight, (v) {
+                  o.maxWidthRight = v;
+                }),
                 slider(
                   'Key padding',
                   o.padding,

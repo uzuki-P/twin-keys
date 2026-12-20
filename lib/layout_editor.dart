@@ -107,9 +107,18 @@ extension _LayoutControls on _BoardState {
     String key,
     Color accent,
     double unit,
-    double width,
-  ) {
-    final child = cap(key, accent, unit);
+    double width, {
+    int rowLength = 7,
+  }) {
+    final child = cap(
+      key,
+      accent,
+      unit,
+      side: side,
+      row: row,
+      column: column,
+      rowLength: rowLength,
+    );
     final draft = layouts.draft;
     if (draft == null) return child;
     final slot = (side, row, column);
@@ -262,6 +271,16 @@ extension _LayoutControls on _BoardState {
     final slot = layouts.slot;
     final row = slot == null ? null : draft!.panels[slot.$1][slot.$2];
     final widths = slot == null ? null : draft!.widths[slot.$1][slot.$2];
+    final keyCounts = <String, int>{};
+    if (draft != null) {
+      for (final panel in draft.panels) {
+        for (final keys in panel) {
+          for (final key in keys) {
+            keyCounts[key] = (keyCounts[key] ?? 0) + 1;
+          }
+        }
+      }
+    }
     final limit = draft?.groupLimit(layouts.selected) ?? KeyLayout.maxWidth;
     final values = layouts.selected.map((s) => draft!.widthAt(s)).toSet();
     final mixed = values.length > 1;
@@ -550,26 +569,56 @@ extension _LayoutControls on _BoardState {
                       runSpacing: 5,
                       children: [
                         for (final key in availableKeys)
-                          OutlinedButton(
-                            key: ValueKey('choose-$key'),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(44, 42),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            onPressed: () => refreshLayouts(() {
-                              if (layouts.insert) {
-                                row.insert(slot.$3 + 1, key);
-                                widths.insert(slot.$3 + 1, null);
-                                layouts.slot = (slot.$1, slot.$2, slot.$3 + 1);
-                                layouts.insert = false;
-                              } else {
-                                row[slot.$3] = key;
-                              }
-                            }),
-                            child: Text(key),
+                          Builder(
+                            builder: (context) {
+                              final count = keyCounts[key] ?? 0;
+                              final selectedKey = row[slot.$3] == key;
+                              final status = count == 0
+                                  ? 'Missing'
+                                  : !layouts.insert && selectedKey && count == 1
+                                  ? null
+                                  : 'Duplicate';
+                              final statusColor = status == 'Missing'
+                                  ? themeAccent
+                                  : themeSecondary;
+                              return OutlinedButton(
+                                key: ValueKey('choose-$key'),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(52, 42),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: () => refreshLayouts(() {
+                                  if (layouts.insert) {
+                                    row.insert(slot.$3 + 1, key);
+                                    widths.insert(slot.$3 + 1, null);
+                                    layouts.slot = (slot.$1, slot.$2, slot.$3 + 1);
+                                    layouts.insert = false;
+                                  } else {
+                                    row[slot.$3] = key;
+                                  }
+                                }),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(key),
+                                    if (status != null)
+                                      Text(
+                                        status,
+                                        style: TextStyle(
+                                          color: statusColor,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
                       ],
                     ),
