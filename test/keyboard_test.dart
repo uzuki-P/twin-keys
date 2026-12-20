@@ -795,4 +795,31 @@ void main() {
     expect(rawSent.last.length, 4);
     expect(Options.load(o.snapshot()).soundProfile, SoundProfile.gaming);
   });
+
+  testWidgets('Maximum keyboard width constrains left and right independently', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 752);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final baseline = Options();
+    await tester.pumpWidget(TwinKeys(options: baseline));
+    double keyWidth(String label) => tester
+        .getSize(
+          find.ancestor(of: find.text(label), matching: find.byType(Keycap3D)).first,
+        )
+        .width;
+    final leftBefore = keyWidth('a');
+    final rightBefore = keyWidth('j');
+
+    final constrained = Options();
+    constrained.maxPanelWidths[0] = 360;
+    await tester.pumpWidget(TwinKeys(options: constrained));
+    final leftAfter = keyWidth('a');
+    final rightAfter = keyWidth('j');
+
+    expect(leftAfter, lessThan(leftBefore - 2));
+    expect(rightAfter, closeTo(rightBefore, .1));
+  });
 }

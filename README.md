@@ -2,7 +2,7 @@
 
 Twin Keys is a split on-screen keyboard for Windows handhelds such as the ROG Ally. Drag each half within thumb reach, keep the center of the screen clear, and type into the app that has focus.
 
-![Twin Keys in light mode with separate left and right panels, each with a Raw toggle, drag grip and hide button](docs/twin-keys.png)
+![Twin Keys with sculpted 3D mechanical keycaps in Monochrome theme, showing separate left and right panels, each with a Raw toggle, drag grip and hide button](docs/twin-keys.png)
 
 [Windows releases](https://github.com/uzuki-P/twin-keys/releases) · [Build from source](#build-on-windows) · [GitHub Actions](https://github.com/uzuki-P/twin-keys/actions/workflows/windows-exe.yml)
 
@@ -24,12 +24,12 @@ Open **Settings → Layouts**. Choose **New** to copy the current layout, or tap
 | To do this | In the editor |
 | --- | --- |
 | Swap two keys | Drag one key onto another, even across panels. Their widths move with them. A red outline means the swap won't fit. |
-| Change a key | Tap the key, choose **Replace**, then pick a new label. The slot keeps its width. |
+| Change a key | Tap the key, choose **Replace**, then pick a new label. Candidates show **Duplicate** when already used elsewhere and **Missing** when absent from the layout. The slot keeps its width. |
 | Add or remove a key | Tap a key and choose **Insert** to add one after it, or use the trash icon to remove it. |
 | Resize a key | Tap it and drag the grip toward the center of the screen to widen it, or toward the outer edge to narrow it. You can also use **Width**. |
 | Restore automatic sizing | Tap the reset arrow next to **Width**. Auto keys share the remaining space in proportion to their usual widths. |
 
-![Layout editor with right Shift selected, its resize grip visible, and a palette of replacement keys](docs/layout-editor.png)
+![Layout editor with right Shift selected, its resize grip visible, and a replacement palette showing Duplicate and Missing indicators](docs/layout-editor.png)
 
 ### Resize several keys together
 
@@ -64,16 +64,28 @@ Turning Raw off, hiding the keyboard or opening Settings releases held modifiers
 
 Key labels follow a US layout. Windows uses your active input language. Elevated apps and games that require hardware input may ignore simulated keystrokes.
 
+## Themes and key sounds
+
+Choose from five sculpted 3D mechanical keyboard themes in **Settings → Keyboard theme**: **Neon**, **Pastel**, **Retro**, **Monochrome** (default), and **Gaming**. Each theme styles both keyboard decks and keycaps with its own materials, bevels, accents, and press feedback while keeping labels readable.
+
+![Twin Keys 3D keyboard themes: Neon, Pastel, Retro, Monochrome, and Gaming](docs/themes.png)
+
+When **Key sound** is enabled, choose from 11 sound profiles: **Classic**, **Thock**, **Creamy**, **Clacky**, **Soft**, **Pop**, **Neon**, **Pastel**, **Retro**, **Monochrome**, and **Gaming**. Selecting a profile plays an immediate preview, and each key press applies subtle pitch and volume variation so repeated typing stays natural.
+
+![Dark mode Settings scrolled to Sound profile showing all 11 selectable mechanical switch profiles and volume control](docs/settings-sound.png)
+
 ## Settings
 
-![Dark mode showing live opacity, key size, padding and repeat controls above both keyboard panels](docs/settings.png)
+![Dark mode showing Keyboard theme, opacity, key size, padding and maximum width controls above both 3D keyboard panels](docs/settings.png)
 
 | Setting | What you can change |
 | --- | --- |
 | Appearance | Choose Auto, Light or Dark. Adjust opacity and turn off character popups for sensitive input. |
+| Keyboard theme | Switch between **Neon**, **Pastel**, **Retro**, **Monochrome**, and **Gaming** 3D keycap boards. |
 | Key size and padding | Scale the whole keyboard and adjust spacing between keys. Use **Layouts** for individual widths. |
+| Maximum keyboard width | Cap the **Left** and **Right** keyboards independently (**Auto**, or **360** to **600 px**). |
 | Hold delay and repeat | Set how long to hold a key before it repeats and the time between repeats. |
-| Feedback | Adjust key sound volume and vibration strength independently. Vibration uses the first XInput controller. |
+| Feedback | Pick from 11 key sound profiles, adjust key sound volume, and set vibration strength independently. Vibration uses the first XInput controller. |
 | Show or hide | Choose a letter and two to four modifiers from Ctrl, Alt, Shift and Win, or disable the shortcut. If another app takes the shortcut, close it and choose **Retry**. |
 | Startup | Enable **Start with Windows** to launch at sign-in. Enable **Start minimized to tray** to keep the keyboard hidden until you need it. |
 
@@ -104,3 +116,5 @@ To publish a release, update the version in [pubspec.yaml](pubspec.yaml), commit
 ## License
 
 [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
+
+Mechanical switch sound samples (Thock, Creamy, Clacky, Soft, Pop, Neon, Pastel, Retro, Monochrome, and Gaming) are adapted from [Klicky](https://github.com/Muneer320/klicky) (MIT License).

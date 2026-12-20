@@ -343,24 +343,27 @@ class _BoardState extends State<Board> {
     };
     final screen = MediaQuery.sizeOf(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final panelCap = [
-      for (int i = 0; i < 2; i++)
-        o.maxPanelWidths[i] > 0
-            ? (o.maxPanelWidths[i] - 16) / (7 + i * 2)
-            : double.infinity,
-    ];
-    final unit = min(
-      min(o.unit, panelCap.reduce(min)),
+    final baseUnit = min(
+      o.unit,
       min((screen.width - 56) / 16, (screen.height - (editing ? 284 : 74)) / 5),
     ).clamp(1.0, 90.0);
+    final units = [
+      for (int i = 0; i < 2; i++)
+        min(
+          baseUnit,
+          o.maxPanelWidths[i] > 0
+              ? (o.maxPanelWidths[i] - 16) / (7 + i * 2)
+              : double.infinity,
+        ).clamp(1.0, 90.0),
+    ];
     final area = Offset.zero & screen;
     final rects = [
       for (int i = 0; i < 2; i++)
         Rect.fromLTWH(
-          8 + o.positions[i].dx * (area.width - 32 - unit * (7 + i * 2)),
-          8 + o.positions[i].dy * (area.height - 70 - unit * 5),
-          unit * (7 + i * 2) + 16,
-          unit * 5 + 54,
+          8 + o.positions[i].dx * (area.width - 32 - units[i] * (7 + i * 2)),
+          8 + o.positions[i].dy * (area.height - 70 - units[i] * 5),
+          units[i] * (7 + i * 2) + 16,
+          units[i] * 5 + 54,
         ),
     ];
     if (rects.first.overlaps(rects.last)) {
@@ -369,7 +372,10 @@ class _BoardState extends State<Board> {
     }
     final height = min(
       524.0,
-      max(198.0, area.height - rects.first.height - 32),
+      max(
+        198.0,
+        area.height - max(rects.first.height, rects.last.height) - 32,
+      ),
     );
     final card = Rect.fromLTWH(
       (area.width - min(462.0, area.width)) / 2,
@@ -437,7 +443,7 @@ class _BoardState extends State<Board> {
               for (int i = 0; i < 2; i++)
                 Positioned.fromRect(
                   rect: rects[i],
-                  child: panel(i, unit, rects[i].topLeft, (target) {
+                  child: panel(i, units[i], rects[i].topLeft, (target) {
                     if (editing) return;
                     final r = rects[i];
                     final dx = max(1.0, area.width - r.width - 16);
@@ -455,9 +461,11 @@ class _BoardState extends State<Board> {
                         .overlaps(rects[1 - i])) {
                       setState(() {
                         final other = rects[1 - i];
+                        final otherDx = max(1.0, area.width - other.width - 16);
+                        final otherDy = max(1.0, area.height - other.height - 16);
                         o.positions[1 - i] = Offset(
-                          (other.left - 8) / (area.width - other.width - 16),
-                          (other.top - 8) / dy,
+                          (other.left - 8) / otherDx,
+                          (other.top - 8) / otherDy,
                         );
                         o.positions[i] = next;
                       });
