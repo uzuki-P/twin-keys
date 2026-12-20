@@ -9,7 +9,7 @@ Page instfiles
 
 Section
   SetOutPath "$INSTDIR"
-  File /r "Release/*"
+  File /r "Release\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\twin_keys.lnk" "$INSTDIR\twin_keys.exe"
 SectionEnd
