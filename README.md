@@ -1,68 +1,91 @@
 # Twin Keys
 
-A split touchscreen keyboard for Windows handhelds like the ROG Ally. Move each half within thumb reach and keep the middle of your screen free. Tapping a key sends input to the app you’re using.
+Twin Keys is a split on-screen keyboard for Windows handhelds such as the ROG Ally. Drag each half within thumb reach, keep the center of the screen clear, and type into the app that has focus.
 
-**[Download Twin Keys for Windows x64](https://github.com/uzuki-P/twin-keys/releases/latest/download/TwinKeys-Setup.exe)** · [Releases and checksums](https://github.com/uzuki-P/twin-keys/releases) · [Windows builds](https://github.com/uzuki-P/twin-keys/actions/workflows/windows-exe.yml)
+![Twin Keys in light mode with separate left and right panels, each with a Raw toggle, drag grip and hide button](docs/twin-keys.png)
 
-The installer link becomes available with the first GitHub release.
+[Windows releases](https://github.com/uzuki-P/twin-keys/releases) · [Build from source](#build-on-windows) · [GitHub Actions](https://github.com/uzuki-P/twin-keys/actions/workflows/windows-exe.yml)
 
-![Twin Keys on Windows 11 with the two keyboard halves in the lower corners](docs/twin-keys.png)
+## Install and start typing
 
-## Get started
+Until the first release is published, [build Twin Keys on Windows](#build-on-windows). Once a release is available, the [Windows x64 installer](https://github.com/uzuki-P/twin-keys/releases/latest/download/TwinKeys-Setup.exe) and its [SHA-256 checksum](https://github.com/uzuki-P/twin-keys/releases/latest/download/SHA256SUMS) will be available from GitHub. The installer is unsigned.
 
-1. Run `TwinKeys-Setup.exe`, then launch Twin Keys from the Start menu. The installer is unsigned.
-2. Focus a text field in another app and tap the keys. Drag the colored grip above each half to reposition it.
-3. Press **Ctrl + Alt + Shift + K** or click the tray icon to hide or show the keyboard.
-4. Open **Settings** on either half. The panels dock below the settings window so you can type while adjusting them. Select **Done** to save and restore their positions. To quit, choose **Exit Twin Keys** in Settings or the tray menu.
+1. Run the installer and open **Twin Keys** from the Start menu.
+2. Click a text field in another app, then tap the on-screen keys. Drag the colored grip above either panel to move that half independently.
+3. Press **Ctrl + Alt + Shift + K** or click the tray icon to hide or show both panels. The keyboard icon on either panel also hides them.
+4. Open **Settings** on either half to adjust the keyboard. You can keep typing while you preview changes. Choose **Done** to return the panels to their saved positions.
 
-## Make it fit your handheld
+To quit, choose **Exit Twin Keys** in Settings or the tray menu.
+
+## Customize your layout
+
+Open **Settings → Layouts**. Choose **New** to copy the current layout, or tap the pencil beside a saved layout to edit it. Changes stay in the editor until you choose **Save**. Use the back arrow to discard them.
+
+| To do this | In the editor |
+| --- | --- |
+| Swap two keys | Drag one key onto another, even across panels. Their widths move with them. A red outline means the swap won't fit. |
+| Change a key | Tap the key, choose **Replace**, then pick a new label. The slot keeps its width. |
+| Add or remove a key | Tap a key and choose **Insert** to add one after it, or use the trash icon to remove it. |
+| Resize a key | Tap it and drag the grip toward the center of the screen to widen it, or toward the outer edge to narrow it. You can also use **Width**. |
+| Restore automatic sizing | Tap the reset arrow next to **Width**. Auto keys share the remaining space in proportion to their usual widths. |
+
+![Layout editor with right Shift selected, its resize grip visible, and a palette of replacement keys](docs/layout-editor.png)
+
+### Resize several keys together
+
+For example, to give both Shift keys the same width, turn on **Select**, then tap the left and right Shift keys. Drag either selected grip or move **Width** to **2.25U**. The preview updates on both sides. Tap **Clear** to deselect the keys or turn off **Select** to resume swapping and replacing keys.
+
+![Both Shift keys highlighted across the split keyboard with Select enabled and Width set to 2.25U](docs/multi-select.png)
+
+One unit (1U) equals the key height. Fixed widths range from **0.75U to 3U** in **0.25U** steps. The widest available setting depends on how much room is left in every selected row. Auto keys can be wider than 3U.
+
+Each panel has five rows. Every row needs at least one key and holds up to seven on the left or nine on the right. Choose **Standard** to switch back to the built-in keyboard without deleting your custom layouts.
+
+### Share a layout
+
+In **Settings → Layouts**, select a layout and choose **Export**. The JSON file contains its name, key positions and widths. **Import** adds a separate copy. Your shortcut, startup and feedback preferences stay on your device.
+
+## Typing and shortcuts
+
+**Raw** beside Settings controls how both panels handle modifiers. Twin Keys remembers your choice.
+
+- **Raw off (default)** lets you tap a modifier for the next key. For example, tap Ctrl and then C to copy. You can also hold a modifier while tapping another key. Tap Win twice to open Start.
+- **Raw on** sends Ctrl, Shift, Alt and Win to Windows as soon as you touch them. Hold Ctrl while clicking files in another app to select multiple items. Lift your finger to release it.
+
+Turning Raw off, hiding the keyboard or opening Settings releases held modifiers. **Fn** stays local to Twin Keys.
+
+| Press | Result |
+| --- | --- |
+| Fn + 1 through 0 | F1 through F10 |
+| Fn + minus or equals | F11 or F12 |
+| Fn + ← or → | Home or End |
+| Fn + ↑ or ↓ | Page Up or Page Down |
+| Fn + Del or Backspace | Insert or Print Screen |
+
+Key labels follow a US layout. Windows uses your active input language. Elevated apps and games that require hardware input may ignore simulated keystrokes.
+
+## Settings
+
+![Dark mode showing live opacity, key size, padding and repeat controls above both keyboard panels](docs/settings.png)
 
 | Setting | What you can change |
 | --- | --- |
-| Layout | Adjust key size and padding. Set individual key widths in **Layouts**. |
-| Appearance | Choose Light, Dark, or Auto. Preview opacity over the desktop and turn off character popups for sensitive input. |
-| Key repeat | Set how long to hold a key before it repeats and the interval between repeats. |
+| Appearance | Choose Auto, Light or Dark. Adjust opacity and turn off character popups for sensitive input. |
+| Key size and padding | Scale the whole keyboard and adjust spacing between keys. Use **Layouts** for individual widths. |
+| Hold delay and repeat | Set how long to hold a key before it repeats and the time between repeats. |
 | Feedback | Adjust key sound volume and vibration strength independently. Vibration uses the first XInput controller. |
-| Show or hide | Pick a letter and two to four modifiers from Ctrl, Alt, Shift, and Win. You can also disable the shortcut. |
+| Show or hide | Choose a letter and two to four modifiers from Ctrl, Alt, Shift and Win, or disable the shortcut. If another app takes the shortcut, close it and choose **Retry**. |
 | Startup | Enable **Start with Windows** to launch at sign-in. Enable **Start minimized to tray** to keep the keyboard hidden until you need it. |
 
-![Dark theme with live key size, padding, opacity, and repeat controls above the keyboard](docs/settings.png)
+Twin Keys adapts to changes in the primary display's work area and Windows scaling. Preferences are stored in `%LOCALAPPDATA%\TwinKeys`.
 
-Twin Keys fits the primary display’s work area and adapts when Windows scaling changes. At **0% opacity**, both panels still accept taps. The gap between them stays clickable. Use the shortcut or right-click the tray icon and choose **Show settings** to raise the opacity.
-
-## Modifier keys
-
-Tap **Raw** beside Settings on either panel. The toggle controls both halves and remembers your choice.
-
-- **Off (default)** keeps the usual behavior. Tap a modifier for the next key or hold it while tapping another key on the keyboard.
-- **On** sends Ctrl, Shift, Alt and Win to Windows as soon as you press them and releases them when you lift your finger. You can hold Ctrl while clicking in another app without pressing a letter.
-
-Turning Raw off, hiding the keyboard or opening Settings releases held modifiers. Fn stays local to Twin Keys.
-
-## Custom layouts
-
-1. Open **Settings → Layouts** and choose **New** to copy the selected layout.
-2. Drag a key onto another key to swap their positions and widths, even across panels. A red outline means the widths won’t fit.
-3. Tap a key and drag its grip toward the center of the screen to widen it, or adjust **Width** in 0.25U steps from 0.75U up to 3U, depending on space in the row. One unit equals the key height. Keys set to **Auto** share the remaining space in proportion to their usual widths, keeping the arrow cluster aligned when space permits.
-4. To resize several keys, turn on **Select** and tap keys on either panel. Drag any selected grip or use **Width** to apply one size to the group. Turn off **Select** to edit one key again.
-5. Choose a replacement, select **Insert** to add a key after it, or tap the trash icon to remove it.
-6. Select **Save** to use the new layout. Pick **Standard** at any time to return to the built-in keyboard.
-
-Each half has five rows. Each row needs at least one key and can hold up to seven keys on the left or nine on the right. Custom keys use the available letters, digits, symbols, modifiers, navigation keys and F1 through F12.
-
-**Export** saves the selected layout as a JSON file. **Import** adds a separate copy and leaves existing layouts intact. Files contain the layout name, key rows and widths. Your Windows startup, shortcut and feedback settings stay on your device.
-
-## Typing tips
-
-- With Raw off, tap Win twice to open Start.
-- Use **Fn** for F1 through F12, Home, End, Page Up, Page Down, Insert, and Print Screen.
-- If another app takes your shortcut, close that app and choose **Retry**, or select another combination. Your saved shortcut survives the conflict.
-
-Key labels follow a US layout. Windows uses your active input language. Elevated apps and games that require raw hardware input may ignore simulated keystrokes. Preferences are stored in `%LOCALAPPDATA%\TwinKeys`.
+**At 0% opacity, the keys still accept taps.** The gap between the panels stays clickable. To restore visibility, right-click the tray icon, choose **Show settings** and raise **Opacity**.
 
 ## Build on Windows
 
-Use Flutter 3.38.10 with Visual Studio’s **Desktop development with C++** workload. Install [just](https://github.com/casey/just) and [NSIS 3](https://nsis.sourceforge.io/) to use the packaging recipe.
+Install Flutter 3.38.10, Visual Studio with the **Desktop development with C++** workload, and [just](https://github.com/casey/just). Install [NSIS 3](https://nsis.sourceforge.io/) to package the installer.
+
+From the repository root, run these commands in PowerShell.
 
 ```powershell
 flutter pub get --enforce-lockfile
@@ -74,10 +97,10 @@ After closing the app, run `just build-exe` to create the Windows x64 installer 
 
 ## GitHub builds and releases
 
-The [Windows workflow](.github/workflows/windows-exe.yml) runs analysis and tests, builds the app, and packages the installer. Pull requests and pushes to `main` skip documentation-only changes. You can also run the workflow manually. Build artifacts are retained for seven days.
+The [Windows workflow](.github/workflows/windows-exe.yml) runs analysis and tests, builds the app and packages the installer. It skips documentation-only pushes to `main` and documentation-only pull requests. You can also run it manually.
 
-The Linux `just build-exe` helper increments the version in [pubspec.yaml](pubspec.yaml) automatically. For a Windows-only release, update it manually. Commit the resulting version and push a matching tag without the build number. For example, `0.1.17+17` uses `v0.1.17`. A successful tag build publishes `TwinKeys-Setup.exe` and `SHA256SUMS` to GitHub Releases.
+To publish a release, update the version in [pubspec.yaml](pubspec.yaml), commit it and push a matching tag without the build number. For example, `0.1.28+28` uses `v0.1.28`. A successful tag build publishes `TwinKeys-Setup.exe` and `SHA256SUMS` to GitHub Releases.
 
 ## License
 
-Twin Keys is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
+[GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
