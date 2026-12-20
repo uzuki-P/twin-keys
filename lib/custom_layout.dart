@@ -27,6 +27,7 @@ class KeyLayout {
   final List<List<List<double?>>> widths;
   static const minWidth = .75;
   static const maxWidth = 3.0;
+  static const maxRowUnits = 9.0;
 
   factory KeyLayout.standard(String name) => KeyLayout(name, [
     for (final side in rows) [for (final row in side) row.split(' ')],
@@ -49,7 +50,7 @@ class KeyLayout {
 
   double limit(int side, int row, int column) {
     final values = widths[side][row];
-    double space = side == 0 ? 7 : 9;
+    double space = maxRowUnits;
     for (final (index, value) in values.indexed) {
       if (index != column) space -= value ?? minWidth;
     }
@@ -61,7 +62,7 @@ class KeyLayout {
   double groupLimit(Set<KeySlot> selection) {
     var maximum = maxWidth;
     for (final (side, row) in selection.map((s) => (s.$1, s.$2)).toSet()) {
-      double available = side == 0 ? 7 : 9;
+      double available = maxRowUnits;
       var count = 0;
       for (final (k, width) in widths[side][row].indexed) {
         if (selection.contains((side, row, k))) {

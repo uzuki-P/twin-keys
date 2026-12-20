@@ -839,7 +839,23 @@ void main() {
     final rightBefore = keySize('y');
     expect(leftBefore.width, closeTo(rightBefore.width, .1));
 
-    final widened = Options()..maxPanelWidth = 600;
+    final independent = Options()
+      ..maxPanelWidths[0] = 360
+      ..maxPanelWidths[1] = 480;
+    await tester.pumpWidget(TwinKeys(options: independent));
+    final leftPanelIndep = tester.getSize(
+      find.byKey(const ValueKey('panel-frame-0')),
+    );
+    final rightPanelIndep = tester.getSize(
+      find.byKey(const ValueKey('panel-frame-1')),
+    );
+    expect(leftPanelIndep.width, closeTo(360, .1));
+    expect(rightPanelIndep.width, closeTo(480, .1));
+    expect(keySize('y').height, closeTo(rightBefore.height, .1));
+
+    final widened = Options()
+      ..maxPanelWidths[0] = 600
+      ..maxPanelWidths[1] = 600;
     await tester.pumpWidget(TwinKeys(options: widened));
     final leftPanelWidened = tester.getSize(
       find.byKey(const ValueKey('panel-frame-0')),
@@ -852,7 +868,9 @@ void main() {
     expect(keySize('y').width, greaterThan(rightBefore.width + 10));
     expect(keySize('y').height, closeTo(rightBefore.height, .1));
 
-    final shrunk = Options()..maxPanelWidth = 360;
+    final shrunk = Options()
+      ..maxPanelWidths[0] = 360
+      ..maxPanelWidths[1] = 360;
     await tester.pumpWidget(TwinKeys(options: shrunk));
     final leftPanelShrunk = tester.getSize(
       find.byKey(const ValueKey('panel-frame-0')),
@@ -865,7 +883,9 @@ void main() {
     expect(keySize('y').width, lessThan(rightBefore.width - 10));
     expect(keySize('y').height, closeTo(rightBefore.height, .1));
 
-    final fixed420 = Options()..maxPanelWidth = 420;
+    final fixed420 = Options()
+      ..maxPanelWidths[0] = 420
+      ..maxPanelWidths[1] = 420;
     final custom = KeyLayout.standard('Custom 1.25U');
     // Left row 2: Caps (Auto) + A S D F G (5 x 1.25U)
     for (int k = 1; k < custom.panels[0][2].length; k++) {
@@ -903,7 +923,8 @@ void main() {
     expect(panelWidthUnits(0, compactCustom), closeTo(6.25, .001));
     expect(panelWidthUnits(1, compactCustom), closeTo(7.5, .001));
     final compactOptions = Options()
-      ..maxPanelWidth = 540
+      ..maxPanelWidths[0] = 540
+      ..maxPanelWidths[1] = 540
       ..layouts.add(compactCustom)
       ..selectedLayout = 0;
     await tester.pumpWidget(TwinKeys(options: compactOptions));
@@ -913,10 +934,10 @@ void main() {
     expect(compactLeft.width, closeTo((540 - 16) / 7.5 * 1.25, .1));
 
     expect(
-      Options.load('{"maxWidth0":540,"maxWidth1":420}').maxPanelWidth,
-      420,
+      Options.load('{"maxWidth0":360,"maxWidth1":480}').maxPanelWidths,
+      [360.0, 480.0],
     );
-    expect(Options.load('{"maxWidth":480}').maxPanelWidth, 480);
+    expect(Options.load('{"maxWidth":480}').maxPanelWidths, [480.0, 480.0]);
   });
 
   testWidgets('Settings fine-tuning uses progressive disclosure with summary', (
@@ -949,7 +970,7 @@ void main() {
     expect(find.text('Hold delay'), findsOneWidget);
     expect(find.text('Key size'), findsOneWidget);
     expect(find.text('Key height'), findsNothing);
-    final width540 = find.widgetWithText(ChoiceChip, '540');
+    final width540 = find.widgetWithText(ChoiceChip, '540').first;
     await tester.ensureVisible(width540);
     await tester.pumpAndSettle();
     await tester.tap(width540);
@@ -957,10 +978,10 @@ void main() {
     expect(find.text('Key height'), findsOneWidget);
     expect(find.text('Key size'), findsNothing);
     expect(
-      find.text('Padding 2 px · Width 540 px · Repeat 420 / 65 ms'),
+      find.text('Padding 2 px · Width 540 / Auto · Repeat 420 / 65 ms'),
       findsOneWidget,
     );
-    final autoChip = find.widgetWithText(ChoiceChip, 'Auto');
+    final autoChip = find.widgetWithText(ChoiceChip, 'Auto').first;
     await tester.ensureVisible(autoChip);
     await tester.pumpAndSettle();
     await tester.tap(autoChip);

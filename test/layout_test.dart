@@ -44,7 +44,7 @@ void main() {
       ..['version'] = 1;
     expect(KeyLayout.parse(old).widths[0][0].first, isNull);
     final copy = layout.copy('Copy');
-    for (final width in [.5, 1.1, 2.75, double.infinity]) {
+    for (final width in [.5, 1.1, 3.25, double.infinity]) {
       copy.widths[0][0][0] = width;
       expect(() => KeyLayout.parse(copy.toJson()), throwsFormatException);
     }
@@ -59,7 +59,18 @@ void main() {
     () {
       final l = KeyLayout.standard('Demo');
       l.widths[0][1][0] = 3;
-      expect(l.groupLimit({(0, 1, 1), (0, 1, 2), (1, 4, 1)}), .75);
+      expect(l.groupLimit({(0, 1, 1), (0, 1, 2), (1, 4, 1)}), 1.75);
+      // 5 x 1.25U keys on left still leave up to 2.75U for modifier keys.
+      final customLeft = KeyLayout.standard('Custom Left');
+      for (int r = 1; r <= 3; r++) {
+        for (int k = 1; k < customLeft.panels[0][r].length; k++) {
+          customLeft.widths[0][r][k] = 1.25;
+        }
+      }
+      expect(
+        customLeft.groupLimit({(0, 1, 0), (0, 2, 0), (0, 3, 0)}),
+        2.75,
+      );
       expect(l.canSwap((0, 1, 0), (1, 1, 0)), isTrue);
       l.widths[1][1][1] = 1;
       expect(l.canSwap((0, 1, 0), (1, 1, 0)), isFalse);

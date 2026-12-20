@@ -362,29 +362,48 @@ class _BoardState extends State<Board> {
       for (int i = 0; i < 2; i++) panelWidthUnits(i, activeLayout),
     ];
     final totalUnits = panelUnits[0] + panelUnits[1];
-    final widestUnits = max(panelUnits[0], panelUnits[1]);
+    final hasFixedWidth = o.maxPanelWidths.any((w) => w > 0);
     final maxHeightUnit = (screen.height - (editing ? 284 : 74)) / 5;
     final unit = min(
       o.unit,
-      o.maxPanelWidth > 0
+      hasFixedWidth
           ? maxHeightUnit
           : min((screen.width - 56) / totalUnits, maxHeightUnit),
     ).clamp(1.0, 90.0);
     final maxTotalWidth = max(240.0, screen.width - 24);
-    final fixedPanelWidth = o.maxPanelWidth > 0
-        ? max(120.0, min(o.maxPanelWidth, maxTotalWidth / 2))
-        : null;
     final maxUnitX = max(1.0, (maxTotalWidth - 32) / totalUnits);
-    final unitX = fixedPanelWidth != null
-        ? max(1.0, (fixedPanelWidth - 16) / widestUnits)
-        : min(unit, maxUnitX);
-    final panelWidths = [
+    final fixedUnitCaps = [
       for (int i = 0; i < 2; i++)
-        fixedPanelWidth ?? max(120.0, unitX * panelUnits[i] + 16),
+        if (o.maxPanelWidths[i] > 0)
+          max(1.0, (o.maxPanelWidths[i] - 16) / panelUnits[i]),
     ];
-    final rowTargetUnits = fixedPanelWidth != null
-        ? (fixedPanelWidth - 16) / unitX
-        : null;
+    var unitX = min(
+      fixedUnitCaps.isEmpty ? unit : fixedUnitCaps.reduce(min),
+      maxUnitX,
+    );
+    final rawWidths = [
+      for (int i = 0; i < 2; i++)
+        o.maxPanelWidths[i] > 0
+            ? o.maxPanelWidths[i]
+            : unitX * panelUnits[i] + 16,
+    ];
+    final totalWidth = rawWidths[0] + rawWidths[1];
+    final widthScale = totalWidth > maxTotalWidth
+        ? maxTotalWidth / totalWidth
+        : 1.0;
+    final panelWidths = [for (final w in rawWidths) max(120.0, w * widthScale)];
+    if (widthScale < 1.0) {
+      unitX = [
+        for (int i = 0; i < 2; i++)
+          max(1.0, (panelWidths[i] - 16) / panelUnits[i]),
+      ].reduce(min);
+    }
+    final rowTargetUnits = [
+      for (int i = 0; i < 2; i++)
+        o.maxPanelWidths[i] > 0
+            ? (panelWidths[i] - 16) / unitX
+            : panelUnits[i],
+    ];
     final area = Offset.zero & screen;
     final rects = [
       for (int i = 0; i < 2; i++)
@@ -476,7 +495,7 @@ class _BoardState extends State<Board> {
                     i,
                     unit,
                     unitX,
-                    rowTargetUnits,
+                    rowTargetUnits[i],
                     rects[i].topLeft,
                     (target) {
                     if (editing) return;
@@ -582,13 +601,14 @@ class _BoardState extends State<Board> {
       );
     }
 
+    const editBorder = Color(0xFF2979FF);
     if (o.keyboardTheme == KeyboardTheme.flat) {
       return Container(
         key: ValueKey('panel-frame-$i'),
         foregroundDecoration: editing
             ? BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: mint, width: 2.5),
+                border: Border.all(color: editBorder, width: 3.5),
               )
             : null,
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
@@ -694,7 +714,7 @@ class _BoardState extends State<Board> {
         ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: editing ? mint : style.outerBorder.withValues(alpha: .72),
+          color: editing ? editBorder : style.outerBorder.withValues(alpha: .72),
           width: 1.5,
         ),
         boxShadow: [
@@ -704,8 +724,8 @@ class _BoardState extends State<Board> {
             offset: const Offset(0, 8),
           ),
           BoxShadow(
-            color: (editing ? mint : style.accentGlow).withValues(
-              alpha: editing ? .35 : .22,
+            color: (editing ? editBorder : style.accentGlow).withValues(
+              alpha: editing ? .45 : .22,
             ),
             blurRadius: 14,
             spreadRadius: -2,
@@ -715,8 +735,10 @@ class _BoardState extends State<Board> {
       foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: editing ? mint : style.outerHighlight.withValues(alpha: .32),
-          width: editing ? 2.5 : 1,
+          color: editing
+              ? editBorder
+              : style.outerHighlight.withValues(alpha: .32),
+          width: editing ? 3.5 : 1,
         ),
       ),
       padding: const EdgeInsets.fromLTRB(3.5, 0, 3.5, 3.5),
@@ -1218,9 +1240,14 @@ class _BoardState extends State<Board> {
       ),
     );
 
-    String widthSummary() => o.maxPanelWidth == 0
-        ? 'Width Auto'
-        : 'Width ${o.maxPanelWidth.round()} px';
+    String widthSummary() {
+      final l = o.maxPanelWidths[0];
+      final r = o.maxPanelWidths[1];
+      if (l == 0 && r == 0) return 'Width Auto';
+      final ls = l == 0 ? 'Auto' : '${l.round()}';
+      final rs = r == 0 ? 'Auto' : '${r.round()}';
+      return 'Width $ls / $rs';
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
@@ -1370,7 +1397,9 @@ class _BoardState extends State<Board> {
                   title: 'Size & Typing',
                   children: [
                     slider(
-                      o.maxPanelWidth > 0 ? 'Key height' : 'Key size',
+                      o.maxPanelWidths.any((w) => w > 0)
+                          ? 'Key height'
+                          : 'Key size',
                       o.unit,
                       34,
                       90,
@@ -1458,30 +1487,51 @@ class _BoardState extends State<Board> {
                               ),
                             ),
                             const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 5,
-                              runSpacing: 5,
-                              children: [
-                                for (final width in [
-                                  0.0,
-                                  360.0,
-                                  420.0,
-                                  480.0,
-                                  540.0,
-                                  600.0,
-                                ])
-                                  ChoiceChip(
-                                    visualDensity: VisualDensity.compact,
-                                    label: Text(
-                                      width == 0 ? 'Auto' : '${width.round()}',
-                                    ),
-                                    selected: o.maxPanelWidth == width,
-                                    onSelected: (_) => setState(
-                                      () => o.maxPanelWidth = width,
+                            for (int side = 0; side < 2; side++) ...[
+                              Row(
+                                children: [
+                                  SizedBox(
+                                    width: 56,
+                                    child: Text(
+                                      side == 0 ? 'Left' : 'Right',
+                                      style: const TextStyle(fontSize: 13),
                                     ),
                                   ),
-                              ],
-                            ),
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 5,
+                                      runSpacing: 5,
+                                      children: [
+                                        for (final width in [
+                                          0.0,
+                                          360.0,
+                                          420.0,
+                                          480.0,
+                                          540.0,
+                                          600.0,
+                                        ])
+                                          ChoiceChip(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            label: Text(
+                                              width == 0
+                                                  ? 'Auto'
+                                                  : '${width.round()}',
+                                            ),
+                                            selected:
+                                                o.maxPanelWidths[side] == width,
+                                            onSelected: (_) => setState(
+                                              () => o.maxPanelWidths[side] =
+                                                  width,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (side == 0) const SizedBox(height: 8),
+                            ],
                             const SizedBox(height: 6),
                             slider(
                               'Hold delay',
