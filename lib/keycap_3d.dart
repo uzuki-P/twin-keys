@@ -71,7 +71,7 @@ class BoardThemeStyle {
         headerIcon: Color(0xffefe1c6),
         handleColor: Color(0xffd8b982),
       ),
-      KeyboardTheme.monochrome => const BoardThemeStyle(
+      KeyboardTheme.flat || KeyboardTheme.monochrome => const BoardThemeStyle(
         outerTop: Color(0xff343944),
         outerBottom: Color(0xff1a1d24),
         outerHighlight: Color(0xff5c6373),
@@ -298,6 +298,7 @@ class KeycapPalette {
           sharpBevel: true,
         );
 
+      case KeyboardTheme.flat:
       case KeyboardTheme.monochrome:
         final isLightKey =
             keyName == 'Shift' || keyName == 'Space' || keyName == 'Enter';

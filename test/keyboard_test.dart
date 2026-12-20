@@ -105,7 +105,14 @@ void main() {
     expect(tester.getCenter(right), fixed);
     await pointer.cancel();
     Size size(Finder child) => tester.getSize(
-      find.ancestor(of: child, matching: find.byType(Keycap3D)).first,
+      find
+          .ancestor(
+            of: child,
+            matching: find.byWidgetPredicate(
+              (w) => w is Keycap3D || w is AnimatedContainer,
+            ),
+          )
+          .first,
     );
     expect(size(left), size(find.byIcon(Icons.space_bar_rounded).first));
     await tester.tap(find.byTooltip('Settings').last);
@@ -317,7 +324,12 @@ void main() {
     double width(Finder label) => tester
         .getSize(
           find
-              .ancestor(of: label, matching: find.byType(Keycap3D))
+              .ancestor(
+                of: label,
+                matching: find.byWidgetPredicate(
+                  (w) => w is Keycap3D || w is AnimatedContainer,
+                ),
+              )
               .first,
         )
         .width;
@@ -757,7 +769,9 @@ void main() {
             find
                 .ancestor(
                   of: find.text(t),
-                  matching: find.byType(Keycap3D),
+                  matching: find.byWidgetPredicate(
+                    (w) => w is Keycap3D || w is AnimatedContainer,
+                  ),
                 )
                 .first,
           )
@@ -807,7 +821,14 @@ void main() {
     await tester.pumpWidget(TwinKeys(options: baseline));
     double keyWidth(String label) => tester
         .getSize(
-          find.ancestor(of: find.text(label), matching: find.byType(Keycap3D)).first,
+          find
+              .ancestor(
+                of: find.text(label),
+                matching: find.byWidgetPredicate(
+                  (w) => w is Keycap3D || w is AnimatedContainer,
+                ),
+              )
+              .first,
         )
         .width;
     final leftBefore = keyWidth('a');

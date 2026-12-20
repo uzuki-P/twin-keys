@@ -6,7 +6,7 @@ import 'custom_layout.dart';
 
 enum Appearance { auto, light, dark }
 
-enum KeyboardTheme { neon, pastel, retro, monochrome, gaming }
+enum KeyboardTheme { flat, neon, pastel, retro, monochrome, gaming }
 
 enum SoundProfile {
   classic,
@@ -48,7 +48,7 @@ class Options {
         ].join(' + ');
 
   Appearance appearance = Appearance.auto;
-  KeyboardTheme keyboardTheme = KeyboardTheme.monochrome;
+  KeyboardTheme keyboardTheme = KeyboardTheme.flat;
   bool rawModifiers = false;
   bool popups = true;
   double strength = 35, volume = 100;
@@ -93,7 +93,7 @@ class Options {
       );
       o.keyboardTheme = KeyboardTheme.values.firstWhere(
         (theme) => theme.name == m['keyboardTheme'],
-        orElse: () => KeyboardTheme.monochrome,
+        orElse: () => KeyboardTheme.flat,
       );
       o.opacity = read('opacity', 100, 0, 100);
       o.padding = read('padding', 2, 0, 8);

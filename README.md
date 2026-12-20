@@ -66,7 +66,7 @@ Key labels follow a US layout. Windows uses your active input language. Elevated
 
 ## Themes and key sounds
 
-Choose from five sculpted 3D mechanical keyboard themes in **Settings → Keyboard theme**: **Neon**, **Pastel**, **Retro**, **Monochrome** (default), and **Gaming**. Each theme styles both keyboard decks and keycaps with its own materials, bevels, accents, and press feedback while keeping labels readable.
+Choose from the default **Flat** theme (which follows Auto, Light, and Dark appearance) or five sculpted 3D mechanical keyboard themes in **Settings → Keyboard theme**: **Neon**, **Pastel**, **Retro**, **Monochrome**, and **Gaming**. Each 3D theme styles both keyboard decks and keycaps with its own materials, bevels, accents, and press feedback while keeping labels readable.
 
 ![Twin Keys 3D keyboard themes: Neon, Pastel, Retro, Monochrome, and Gaming](docs/themes.png)
 
@@ -81,7 +81,7 @@ When **Key sound** is enabled, choose from 11 sound profiles: **Classic**, **Tho
 | Setting | What you can change |
 | --- | --- |
 | Appearance | Choose Auto, Light or Dark. Adjust opacity and turn off character popups for sensitive input. |
-| Keyboard theme | Switch between **Neon**, **Pastel**, **Retro**, **Monochrome**, and **Gaming** 3D keycap boards. |
+| Keyboard theme | Switch between the default **Flat** keyboard and five 3D keycap boards (**Neon**, **Pastel**, **Retro**, **Monochrome**, and **Gaming**). |
 | Key size and padding | Scale the whole keyboard and adjust spacing between keys. Use **Layouts** for individual widths. |
 | Maximum keyboard width | Cap the **Left** and **Right** keyboards independently (**Auto**, or **360** to **600 px**). |
 | Hold delay and repeat | Set how long to hold a key before it repeats and the time between repeats. |

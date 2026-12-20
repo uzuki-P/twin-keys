@@ -45,6 +45,7 @@ class _BoardState extends State<Board> {
   Color get mint => light ? const Color(0xff00695e) : const Color(0xff6cead4);
   Color get lilac => light ? const Color(0xff6641af) : const Color(0xffc4aeff);
   Color get themePrimary => switch (o.keyboardTheme) {
+    KeyboardTheme.flat => mint,
     KeyboardTheme.neon => const Color(0xff00f5d4),
     KeyboardTheme.pastel => const Color(0xffe88cff),
     KeyboardTheme.retro => const Color(0xffe08a4b),
@@ -52,6 +53,7 @@ class _BoardState extends State<Board> {
     KeyboardTheme.gaming => const Color(0xffff3d81),
   };
   Color get themeSecondary => switch (o.keyboardTheme) {
+    KeyboardTheme.flat => lilac,
     KeyboardTheme.neon => const Color(0xff7b61ff),
     KeyboardTheme.pastel => const Color(0xff8ed6ff),
     KeyboardTheme.retro => const Color(0xff3f7cac),
@@ -533,6 +535,101 @@ class _BoardState extends State<Board> {
       );
     }
 
+    if (o.keyboardTheme == KeyboardTheme.flat) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        child: Column(
+          children: [
+            SizedBox(
+              height: 46,
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: settings,
+                    tooltip: 'Settings',
+                    icon: Icon(Icons.tune_rounded, color: accent, size: 21),
+                  ),
+                  if (!editing)
+                    Semantics(
+                      toggled: o.rawModifiers,
+                      child: IconButton(
+                        tooltip: 'Raw modifiers',
+                        style: IconButton.styleFrom(
+                          backgroundColor: o.rawModifiers ? accent : null,
+                          foregroundColor: o.rawModifiers ? base : null,
+                          padding: const EdgeInsets.all(3),
+                        ),
+                        onPressed: () {
+                          cancel();
+                          setState(() => o.rawModifiers = !o.rawModifiers);
+                          save();
+                        },
+                        icon: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.touch_app_outlined, size: 17),
+                              Text(
+                                'Raw',
+                                style: TextStyle(
+                                  color: o.rawModifiers ? base : null,
+                                  fontSize: 11,
+                                  height: 1.1,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: editing
+                          ? null
+                          : (e) => grabs[e.pointer] = e.position - origin,
+                      onPointerMove: (e) {
+                        final grab = grabs[e.pointer];
+                        if (grab != null) move(e.position - grab);
+                      },
+                      onPointerUp: (e) {
+                        if (grabs.remove(e.pointer) != null) save();
+                      },
+                      onPointerCancel: (e) => grabs.remove(e.pointer),
+                      child: Center(
+                        child: warning != null
+                            ? Text(
+                                warning!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              )
+                            : Container(
+                                width: 48,
+                                height: 5,
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: .65),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Hide',
+                    onPressed: () => bridge.invokeMethod('hide'),
+                    icon: const Icon(Icons.keyboard_hide_outlined, size: 21),
+                  ),
+                ],
+              ),
+            ),
+            for (final (r, row) in keys.indexed) keyRow(r, row),
+          ],
+        ),
+      );
+    }
+
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -729,15 +826,27 @@ class _BoardState extends State<Board> {
       '↑': Icons.arrow_upward,
       '↓': Icons.arrow_downward,
     };
-    final palette = KeycapPalette.resolve(
-      theme: o.keyboardTheme,
-      keyName: key,
-      side: side,
-      row: row,
-      column: column,
-      rowLength: rowLength,
-    );
-    final ink = on ? palette.pressedText : palette.textColor;
+    final isFlat = o.keyboardTheme == KeyboardTheme.flat;
+    final main = key == 'Space' || key == 'Enter';
+    final palette = isFlat
+        ? null
+        : KeycapPalette.resolve(
+            theme: o.keyboardTheme,
+            keyName: key,
+            side: side,
+            row: row,
+            column: column,
+            rowLength: rowLength,
+          );
+    final ink = isFlat
+        ? (on
+              ? base
+              : main
+              ? accent
+              : light
+              ? const Color(0xff182231)
+              : Colors.white)
+        : (on ? palette!.pressedText : palette!.textColor);
     return Builder(
       builder: (keyContext) => Listener(
         behavior: HitTestBehavior.opaque,
@@ -765,54 +874,104 @@ class _BoardState extends State<Board> {
         },
         onPointerUp: (e) => up(e.pointer),
         onPointerCancel: (e) => up(e.pointer, cancelled: true),
-        child: Keycap3D(
-          palette: palette,
-          pressed: on,
-          unit: unit,
-          margin: o.padding,
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: icons.containsKey(label)
-                  ? Icon(icons[label], size: 20, color: ink)
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (fn == null && symbols.containsKey(key))
-                          Text(
-                            shifted ? key : symbols[key]!,
-                            style: TextStyle(
-                              color: ink.withValues(alpha: .72),
-                              height: 1,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
+        child: isFlat
+            ? AnimatedContainer(
+                duration: const Duration(milliseconds: 65),
+                margin: EdgeInsets.all(min(unit * .17, o.padding)),
+                decoration: BoxDecoration(
+                  color: on
+                      ? accent
+                      : main
+                      ? Color.alphaBlend(accent.withValues(alpha: .18), base)
+                      : key.length > 1
+                      ? light
+                            ? const Color(0xffced7e4)
+                            : const Color(0xff272c38)
+                      : light
+                      ? Colors.white
+                      : const Color(0xff363d4b),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.all(3),
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: icons.containsKey(label)
+                        ? Icon(icons[label], size: 21, color: ink)
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (fn == null && symbols.containsKey(key))
+                                Text(
+                                  shifted ? key : symbols[key]!,
+                                  style: TextStyle(
+                                    color: ink.withValues(alpha: .7),
+                                    height: 1,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  color: ink,
+                                  fontSize: label.length > 1 ? 14 : 19,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.15,
+                                ),
+                              ),
+                            ],
                           ),
-                        Text(
-                          label,
-                          style: TextStyle(
-                            color: ink,
-                            fontSize: label.length > 1 ? 13.5 : 18,
-                            fontWeight: FontWeight.w600,
-                            height: 1.1,
-                            shadows: o.keyboardTheme == KeyboardTheme.neon &&
-                                    !on
-                                ? [
-                                    Shadow(
-                                      color: palette.glowColor.withValues(
-                                        alpha: .55,
-                                      ),
-                                      blurRadius: 6,
-                                    ),
-                                  ]
-                                : null,
+                  ),
+                ),
+              )
+            : Keycap3D(
+                palette: palette!,
+                pressed: on,
+                unit: unit,
+                margin: o.padding,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: icons.containsKey(label)
+                        ? Icon(icons[label], size: 20, color: ink)
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (fn == null && symbols.containsKey(key))
+                                Text(
+                                  shifted ? key : symbols[key]!,
+                                  style: TextStyle(
+                                    color: ink.withValues(alpha: .72),
+                                    height: 1,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  color: ink,
+                                  fontSize: label.length > 1 ? 13.5 : 18,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.1,
+                                  shadows: o.keyboardTheme == KeyboardTheme.neon &&
+                                          !on
+                                      ? [
+                                          Shadow(
+                                            color: palette.glowColor.withValues(
+                                              alpha: .55,
+                                            ),
+                                            blurRadius: 6,
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
-                    ),
-            ),
-          ),
-        ),
+                  ),
+                ),
+              ),
       ),
     );
   }
