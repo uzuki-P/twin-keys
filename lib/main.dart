@@ -167,6 +167,7 @@ class _BoardState extends State<Board> {
   final layouts = _Layouts();
   void refreshLayouts(VoidCallback action) => setState(action);
   final nativeHolds = <int>{};
+  final soundVariation = Random();
   final latched = <String>{};
   final pointers = <int, String>{};
   final repeats = <int, Timer>{};
@@ -301,6 +302,8 @@ class _BoardState extends State<Board> {
       Int32List.fromList([
         o.sound && !vibrationOnly ? o.volume.round() : 0,
         o.vibration && !soundOnly ? o.strength.round() : 0,
+        o.soundProfile.index,
+        soundVariation.nextInt(9) - 4,
         ...chord,
       ]),
     );
@@ -404,8 +407,14 @@ class _BoardState extends State<Board> {
     };
     final screen = MediaQuery.sizeOf(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
+    final panelCap = [
+      for (int i = 0; i < 2; i++)
+        o.maxPanelWidths[i] > 0
+            ? (o.maxPanelWidths[i] - 16) / (7 + i * 2)
+            : double.infinity,
+    ];
     final unit = min(
-      o.unit,
+      min(o.unit, panelCap.reduce(min)),
       min((screen.width - 56) / 16, (screen.height - (editing ? 284 : 74)) / 5),
     ).clamp(1.0, 90.0);
     final area = Offset.zero & screen;
@@ -1045,6 +1054,39 @@ class _BoardState extends State<Board> {
                   ' px',
                   (v) => o.padding = v,
                 ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Maximum keyboard width',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                for (int side = 0; side < 2; side++) ...[
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 92,
+                        child: Text(side == 0 ? 'Left' : 'Right'),
+                      ),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 5,
+                          runSpacing: 5,
+                          children: [
+                            for (final width in [0.0, 360.0, 420.0, 480.0, 540.0, 600.0])
+                              ChoiceChip(
+                                label: Text(width == 0 ? 'Auto' : '${width.round()}'),
+                                selected: o.maxPanelWidths[side] == width,
+                                onSelected: (_) => setState(
+                                  () => o.maxPanelWidths[side] = width,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (side == 0) const SizedBox(height: 8),
+                ],
                 const Divider(height: 24),
                 slider(
                   'Hold delay',
@@ -1066,15 +1108,40 @@ class _BoardState extends State<Board> {
                 toggle('Key popups', o.popups, (v) => o.popups = v),
                 toggle('Key sound', o.sound, (v) => o.sound = v),
                 if (o.sound)
-                  slider(
-                    'Volume',
-                    o.volume,
-                    0,
-                    100,
-                    '%',
-                    (v) => o.volume = v,
-                    onEnd: () => emit([], soundOnly: true),
-                  ),
+                  ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Sound profile',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final profile in SoundProfile.values)
+                          ChoiceChip(
+                            label: Text(
+                              profile.name[0].toUpperCase() +
+                                  profile.name.substring(1),
+                            ),
+                            selected: o.soundProfile == profile,
+                            onSelected: (_) => setState(
+                              () => o.soundProfile = profile,
+                            ),
+                          ),
+                      ],
+                    ),
+                    slider(
+                      'Volume',
+                      o.volume,
+                      0,
+                      100,
+                      '%',
+                      (v) => o.volume = v,
+                      onEnd: () => emit([], soundOnly: true),
+                    ),
+                  ],
                 toggle('Controller vibration', o.vibration, (v) {
                   o.vibration = v;
                   if (v) emit([], vibrationOnly: true);
