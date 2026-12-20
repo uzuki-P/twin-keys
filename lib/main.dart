@@ -79,6 +79,7 @@ class _BoardState extends State<Board> {
   bool startupBlocked = false, trayStartup = false;
   final grabs = <int, Offset>{};
   bool startupBusy = false, startupError = false;
+  bool showFineTuning = false;
 
   Future<void> updateStartup([Object? enabled]) async {
     if (startupBusy) return;
@@ -1126,8 +1127,64 @@ class _BoardState extends State<Board> {
         ),
       );
     }
+    final scheme = Theme.of(context).colorScheme;
+    final cardBg = light
+        ? Colors.white.withValues(alpha: .72)
+        : Colors.white.withValues(alpha: .045);
+    final cardBorder = light
+        ? Colors.black.withValues(alpha: .08)
+        : Colors.white.withValues(alpha: .09);
+    final insetBg = light
+        ? Colors.black.withValues(alpha: .035)
+        : Colors.black.withValues(alpha: .22);
+
+    Widget sectionCard({
+      required IconData icon,
+      required String title,
+      required List<Widget> children,
+    }) => Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 15, color: mint),
+              const SizedBox(width: 7),
+              Text(
+                title.toUpperCase(),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .8,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...children,
+        ],
+      ),
+    );
+
+    String widthSummary() {
+      final l = o.maxPanelWidths[0];
+      final r = o.maxPanelWidths[1];
+      if (l == 0 && r == 0) return 'Width Auto';
+      final ls = l == 0 ? 'Auto' : '${l.round()}';
+      final rs = r == 0 ? 'Auto' : '${r.round()}';
+      return 'Width $ls / $rs';
+    }
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       child: Column(
         children: [
           Row(
@@ -1139,7 +1196,7 @@ class _BoardState extends State<Board> {
                   'Twin Keys',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
                 ),
               ),
               TextButton.icon(
@@ -1157,255 +1214,435 @@ class _BoardState extends State<Board> {
           const SizedBox(height: 12),
           Expanded(
             child: ListView(
-              padding: EdgeInsets.zero,
+              padding: const EdgeInsets.only(bottom: 4),
               children: [
                 if (warning != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: Colors.orange.withValues(alpha: .35),
+                      ),
+                    ),
                     child: Text(
                       warning!,
                       style: const TextStyle(color: Colors.orange),
                     ),
                   ),
-                SegmentedButton<Appearance>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: Appearance.auto, label: Text('Auto')),
-                    ButtonSegment(
-                      value: Appearance.light,
-                      label: Text('Light'),
-                    ),
-                    ButtonSegment(value: Appearance.dark, label: Text('Dark')),
-                  ],
-                  selected: {o.appearance},
-                  onSelectionChanged: (v) =>
-                      setState(() => o.appearance = v.single),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Keyboard theme',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                sectionCard(
+                  icon: Icons.palette_outlined,
+                  title: 'Appearance',
                   children: [
-                    for (final theme in KeyboardTheme.values)
-                      ChoiceChip(
-                        label: Text(
-                          theme.name[0].toUpperCase() + theme.name.substring(1),
+                    SegmentedButton<Appearance>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: Appearance.auto,
+                          label: Text('Auto'),
                         ),
-                        selected: o.keyboardTheme == theme,
-                        onSelected: (_) => setState(() => o.keyboardTheme = theme),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                slider('Opacity', o.opacity, 0, 100, '%', (v) => o.opacity = v),
-                if (o.opacity == 0)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'Keys still respond at 0%. Right-click the tray icon to show Settings.',
-                      style: TextStyle(color: mint),
+                        ButtonSegment(
+                          value: Appearance.light,
+                          label: Text('Light'),
+                        ),
+                        ButtonSegment(
+                          value: Appearance.dark,
+                          label: Text('Dark'),
+                        ),
+                      ],
+                      selected: {o.appearance},
+                      onSelectionChanged: (v) =>
+                          setState(() => o.appearance = v.single),
                     ),
-                  ),
-                slider('Key size', o.unit, 34, 90, ' px', (v) => o.unit = v),
-                slider(
-                  'Key padding',
-                  o.padding,
-                  0,
-                  8,
-                  ' px',
-                  (v) => o.padding = v,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Maximum keyboard width',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                for (int side = 0; side < 2; side++) ...[
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 92,
-                        child: Text(side == 0 ? 'Left' : 'Right'),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Keyboard theme',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
                       ),
-                      Expanded(
-                        child: Wrap(
-                          spacing: 5,
-                          runSpacing: 5,
-                          children: [
-                            for (final width in [0.0, 360.0, 420.0, 480.0, 540.0, 600.0])
-                              ChoiceChip(
-                                label: Text(width == 0 ? 'Auto' : '${width.round()}'),
-                                selected: o.maxPanelWidths[side] == width,
-                                onSelected: (_) => setState(
-                                  () => o.maxPanelWidths[side] = width,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (side == 0) const SizedBox(height: 8),
-                ],
-                const Divider(height: 24),
-                slider(
-                  'Hold delay',
-                  o.delay,
-                  150,
-                  1000,
-                  ' ms',
-                  (v) => o.delay = v,
-                ),
-                slider(
-                  'Repeat every',
-                  o.interval,
-                  25,
-                  300,
-                  ' ms',
-                  (v) => o.interval = v,
-                ),
-                const Divider(height: 24),
-                toggle('Key popups', o.popups, (v) => o.popups = v),
-                toggle('Key sound', o.sound, (v) => o.sound = v),
-                if (o.sound)
-                  ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Sound profile',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        for (final profile in SoundProfile.values)
-                          Tooltip(
-                            message: profile.characteristic,
-                            child: ChoiceChip(
-                              label: Text(profile.label),
-                              selected: o.soundProfile == profile,
-                              onSelected: (_) {
-                                setState(() => o.soundProfile = profile);
-                                emit([], soundOnly: true);
-                              },
+                        for (final theme in KeyboardTheme.values)
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              theme.name[0].toUpperCase() +
+                                  theme.name.substring(1),
                             ),
+                            selected: o.keyboardTheme == theme,
+                            onSelected: (_) =>
+                                setState(() => o.keyboardTheme = theme),
                           ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${o.soundProfile.label}: ${o.soundProfile.characteristic}',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                    const SizedBox(height: 4),
                     slider(
-                      'Volume',
-                      o.volume,
+                      'Opacity',
+                      o.opacity,
                       0,
                       100,
                       '%',
-                      (v) => o.volume = v,
-                      onEnd: () => emit([], soundOnly: true),
+                      (v) => o.opacity = v,
+                    ),
+                    if (o.opacity == 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Keys still respond at 0%. Right-click the tray icon to show Settings.',
+                          style: TextStyle(fontSize: 12.5, color: mint),
+                        ),
+                      ),
+                  ],
+                ),
+                sectionCard(
+                  icon: Icons.straighten_rounded,
+                  title: 'Size & Typing',
+                  children: [
+                    slider(
+                      'Key size',
+                      o.unit,
+                      34,
+                      90,
+                      ' px',
+                      (v) => o.unit = v,
+                    ),
+                    const SizedBox(height: 2),
+                    Material(
+                      color: insetBg,
+                      borderRadius: BorderRadius.circular(10),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () =>
+                            setState(() => showFineTuning = !showFineTuning),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Fine-tune width, padding & repeat',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Padding ${o.padding.round()} px · ${widthSummary()} · Repeat ${o.delay.round()} / ${o.interval.round()} ms',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              AnimatedRotation(
+                                turns: showFineTuning ? 0.5 : 0,
+                                duration: const Duration(milliseconds: 160),
+                                child: Icon(
+                                  Icons.expand_more_rounded,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    AnimatedCrossFade(
+                      duration: const Duration(milliseconds: 180),
+                      crossFadeState: showFineTuning
+                          ? CrossFadeState.showSecond
+                          : CrossFadeState.showFirst,
+                      firstChild: const SizedBox.shrink(),
+                      secondChild: Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            slider(
+                              'Key padding',
+                              o.padding,
+                              0,
+                              8,
+                              ' px',
+                              (v) => o.padding = v,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Keyboard width',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            for (int side = 0; side < 2; side++) ...[
+                              Row(
+                                children: [
+                                  SizedBox(
+                                    width: 56,
+                                    child: Text(
+                                      side == 0 ? 'Left' : 'Right',
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 5,
+                                      runSpacing: 5,
+                                      children: [
+                                        for (final width in [
+                                          0.0,
+                                          360.0,
+                                          420.0,
+                                          480.0,
+                                          540.0,
+                                          600.0,
+                                        ])
+                                          ChoiceChip(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            label: Text(
+                                              width == 0
+                                                  ? 'Auto'
+                                                  : '${width.round()}',
+                                            ),
+                                            selected:
+                                                o.maxPanelWidths[side] == width,
+                                            onSelected: (_) => setState(
+                                              () => o.maxPanelWidths[side] =
+                                                  width,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (side == 0) const SizedBox(height: 8),
+                            ],
+                            const SizedBox(height: 6),
+                            slider(
+                              'Hold delay',
+                              o.delay,
+                              150,
+                              1000,
+                              ' ms',
+                              (v) => o.delay = v,
+                            ),
+                            slider(
+                              'Repeat every',
+                              o.interval,
+                              25,
+                              300,
+                              ' ms',
+                              (v) => o.interval = v,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
-                toggle('Controller vibration', o.vibration, (v) {
-                  o.vibration = v;
-                  if (v) emit([], vibrationOnly: true);
-                }),
-                if (o.vibration)
-                  slider(
-                    'Strength',
-                    o.strength,
-                    1,
-                    100,
-                    '%',
-                    (v) => o.strength = v,
-                    onEnd: () => emit([], vibrationOnly: true),
-                  ),
-                const Divider(height: 24),
-                if (startupBlocked)
-                  const Text(
-                    'Start with Windows is disabled. Enable Twin Keys in Windows Settings > Apps > Startup.',
-                  )
-                else
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text(
-                      'Start with Windows',
-                      style: TextStyle(fontSize: 15),
-                    ),
-                    subtitle: startupError
-                        ? const Text(
-                            'Could not access Windows startup settings.',
-                          )
-                        : null,
-                    value: startWithWindows ?? false,
-                    onChanged: startupBusy || startWithWindows == null
-                        ? null
-                        : updateStartup,
-                  ),
-                if (startWithWindows == true)
-                  SwitchListTile(
-                    contentPadding: const EdgeInsets.only(left: 20),
-                    dense: true,
-                    title: const Text(
-                      'Start minimized to tray',
-                      style: TextStyle(fontSize: 15),
-                    ),
-                    value: trayStartup,
-                    onChanged: startupBusy
-                        ? null
-                        : (v) => updateStartup(v ? 'tray' : true),
-                  ),
-                if (startupError || startupBlocked)
-                  Wrap(
-                    children: [
-                      TextButton(
-                        onPressed: startupBusy ? null : () => updateStartup(),
-                        child: Text(startupError ? 'Retry' : 'Check again'),
-                      ),
-                      if (startupBlocked)
-                        TextButton(
-                          onPressed: startupBusy
-                              ? null
-                              : () => updateStartup(false),
-                          child: const Text('Remove startup entry'),
-                        ),
-                    ],
-                  ),
-                if (shortcutUnavailable)
-                  Text(
-                    'Saved shortcut unavailable',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                ),
+                sectionCard(
+                  icon: Icons.graphic_eq_rounded,
+                  title: 'Feedback',
                   children: [
-                    const SizedBox(
-                      height: 48,
-                      child: Align(widthFactor: 1, child: Text('Show or hide')),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => setState(() {
-                        draft = o.hotkeyModifiers;
-                        shortcutError = null;
-                        choosingShortcut = true;
-                      }),
-                      icon: const Icon(Icons.keyboard_rounded),
-                      label: Text(o.shortcutLabel),
+                    toggle('Key popups', o.popups, (v) => o.popups = v),
+                    toggle('Key sound', o.sound, (v) => o.sound = v),
+                    if (o.sound)
+                      Container(
+                        margin: const EdgeInsets.only(top: 4, bottom: 6),
+                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+                        decoration: BoxDecoration(
+                          color: insetBg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Sound profile',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final profile in SoundProfile.values)
+                                  Tooltip(
+                                    message: profile.characteristic,
+                                    child: ChoiceChip(
+                                      visualDensity: VisualDensity.compact,
+                                      label: Text(profile.label),
+                                      selected: o.soundProfile == profile,
+                                      onSelected: (_) {
+                                        setState(
+                                          () => o.soundProfile = profile,
+                                        );
+                                        emit([], soundOnly: true);
+                                      },
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${o.soundProfile.label}: ${o.soundProfile.characteristic}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            slider(
+                              'Volume',
+                              o.volume,
+                              0,
+                              100,
+                              '%',
+                              (v) => o.volume = v,
+                              onEnd: () => emit([], soundOnly: true),
+                            ),
+                          ],
+                        ),
+                      ),
+                    toggle('Controller vibration', o.vibration, (v) {
+                      o.vibration = v;
+                      if (v) emit([], vibrationOnly: true);
+                    }),
+                    if (o.vibration)
+                      Container(
+                        margin: const EdgeInsets.only(top: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: insetBg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: slider(
+                          'Strength',
+                          o.strength,
+                          1,
+                          100,
+                          '%',
+                          (v) => o.strength = v,
+                          onEnd: () => emit([], vibrationOnly: true),
+                        ),
+                      ),
+                  ],
+                ),
+                sectionCard(
+                  icon: Icons.tune_rounded,
+                  title: 'System',
+                  children: [
+                    if (startupBlocked)
+                      const Text(
+                        'Start with Windows is disabled. Enable Twin Keys in Windows Settings > Apps > Startup.',
+                      )
+                    else
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text(
+                          'Start with Windows',
+                          style: TextStyle(fontSize: 15),
+                        ),
+                        subtitle: startupError
+                            ? const Text(
+                                'Could not access Windows startup settings.',
+                              )
+                            : null,
+                        value: startWithWindows ?? false,
+                        onChanged: startupBusy || startWithWindows == null
+                            ? null
+                            : updateStartup,
+                      ),
+                    if (startWithWindows == true)
+                      SwitchListTile(
+                        contentPadding: const EdgeInsets.only(left: 16),
+                        dense: true,
+                        title: const Text(
+                          'Start minimized to tray',
+                          style: TextStyle(fontSize: 14.5),
+                        ),
+                        value: trayStartup,
+                        onChanged: startupBusy
+                            ? null
+                            : (v) => updateStartup(v ? 'tray' : true),
+                      ),
+                    if (startupError || startupBlocked)
+                      Wrap(
+                        children: [
+                          TextButton(
+                            onPressed: startupBusy
+                                ? null
+                                : () => updateStartup(),
+                            child: Text(startupError ? 'Retry' : 'Check again'),
+                          ),
+                          if (startupBlocked)
+                            TextButton(
+                              onPressed: startupBusy
+                                  ? null
+                                  : () => updateStartup(false),
+                              child: const Text('Remove startup entry'),
+                            ),
+                        ],
+                      ),
+                    if (shortcutUnavailable)
+                      Text(
+                        'Saved shortcut unavailable',
+                        style: TextStyle(color: scheme.error),
+                      ),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const SizedBox(
+                          height: 44,
+                          child: Align(
+                            widthFactor: 1,
+                            child: Text('Show or hide'),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => setState(() {
+                            draft = o.hotkeyModifiers;
+                            shortcutError = null;
+                            choosingShortcut = true;
+                          }),
+                          icon: const Icon(Icons.keyboard_rounded, size: 18),
+                          label: Text(o.shortcutLabel),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1417,7 +1654,7 @@ class _BoardState extends State<Board> {
                         o.positions[0] = const Offset(0, 1);
                         o.positions[1] = const Offset(1, 1);
                       }),
-                      icon: const Icon(Icons.restore),
+                      icon: const Icon(Icons.restore, size: 18),
                       label: const Text('Reset positions'),
                     ),
                     TextButton(

@@ -854,4 +854,26 @@ void main() {
     expect(rightAfter.width, lessThan(rightBefore.width - 10));
     expect(rightAfter.height, closeTo(rightBefore.height, .1));
   });
+
+  testWidgets('Settings fine-tuning uses progressive disclosure with summary', (
+    tester,
+  ) async {
+    final o = Options();
+    await tester.pumpWidget(TwinKeys(options: o));
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    final disclosure = find.text('Fine-tune width, padding & repeat');
+    await tester.scrollUntilVisible(disclosure, 120);
+    await tester.ensureVisible(disclosure);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Padding 2 px · Width Auto · Repeat 420 / 65 ms'),
+      findsOneWidget,
+    );
+    await tester.tap(disclosure);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Keyboard width'), 100);
+    expect(find.text('Keyboard width'), findsOneWidget);
+    expect(find.text('Hold delay'), findsOneWidget);
+  });
 }
