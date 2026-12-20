@@ -37,7 +37,7 @@ For example, to give both Shift keys the same width, turn on **Select**, then ta
 
 ![Both Shift keys highlighted across the split keyboard with Select enabled and Width set to 2.25U](docs/multi-select.png)
 
-One unit (1U) equals the key height. Fixed widths range from **0.75U to 3U** in **0.25U** steps. The widest available setting depends on how much room is left in every selected row. Auto keys can be wider than 3U.
+One unit (1U) equals the key height when **Keyboard width** is **Auto**, or the shared horizontal unit scale when a fixed width is set. Fixed widths range from **0.75U to 3U** in **0.25U** steps. The widest available setting depends on how much room is left in every selected row. Auto keys can be wider than 3U.
 
 Each panel has five rows. Every row needs at least one key and holds up to seven on the left or nine on the right. Choose **Standard** to switch back to the built-in keyboard without deleting your custom layouts.
 
@@ -70,7 +70,7 @@ Choose from the default **Flat** theme (which follows Auto, Light, and Dark appe
 
 ![Twin Keys 3D keyboard themes: Neon, Pastel, Retro, Monochrome, and Gaming](docs/themes.png)
 
-When **Key sound** is enabled, choose from 12 smooth mechanical switch profiles (each with its sound characteristic shown in Settings): **Classic**, **Holy Panda**, **Ink Black**, **Alpaca**, **NK Cream**, **Topre**, **Leobog Reaper**, **Creamy**, **Cream Travel**, **Oreo**, **Pop**, and **Soft**. Selecting a profile plays an immediate preview, and the Windows audio engine mixes up to 8 overlapping voices with subtle per-press pitch and volume variation so fast typing never cuts off.
+When **Key sound** is enabled, choose from 12 smooth mechanical switch profiles (each with its sound characteristic shown in Settings): **Classic**, **Holy Panda**, **Ink Black**, **Alpaca**, **NK Cream**, **Topre**, **Leobog Reaper**, **Creamy**, **Cream Travel**, **Oreo**, **Pop**, and **Soft**. Switch sound samples are adapted from [thock-soundpacks](https://github.com/kamillobinski/thock-soundpacks), [MechSim](https://github.com/cjlangan/MechSim), and [Klicky](https://github.com/Muneer320/klicky) (MIT License). Selecting a profile plays an immediate preview, and the Windows audio engine mixes up to 8 overlapping voices with subtle per-press pitch and volume variation so fast typing never cuts off.
 
 ![Dark mode Settings scrolled to Sound profile showing all 12 selectable mechanical switch profiles, sound characteristic caption, and volume control](docs/settings-sound.png)
 
@@ -78,14 +78,16 @@ When **Key sound** is enabled, choose from 12 smooth mechanical switch profiles 
 
 ![Dark mode showing Keyboard theme, opacity, key size, padding and maximum width controls above both 3D keyboard panels](docs/settings.png)
 
+Settings are organized into grouped cards (**Appearance**, **Size & Typing**, **Feedback**, and **System**) with a collapsible **Fine-tune width, padding & repeat** drawer that shows a live summary when closed.
+
 | Setting | What you can change |
 | --- | --- |
 | Appearance | Choose Auto, Light or Dark. Adjust opacity and turn off character popups for sensitive input. |
 | Keyboard theme | Switch between the default **Flat** keyboard and five 3D keycap boards (**Neon**, **Pastel**, **Retro**, **Monochrome**, and **Gaming**). |
-| Key size and padding | Scale the whole keyboard and adjust spacing between keys. Use **Layouts** for individual widths. |
-| Maximum keyboard width | Cap the **Left** and **Right** keyboards independently (**Auto**, or **360** to **600 px**). |
-| Hold delay and repeat | Set how long to hold a key before it repeats and the time between repeats. |
-| Feedback | Pick from 12 key sound profiles (with sound characteristics), adjust key sound volume, and set vibration strength independently. Vibration uses the first XInput controller. |
+| Key size / Key height | Scale the whole keyboard when **Keyboard width** is **Auto**. Switches to **Key height** whenever a fixed Keyboard width is active. Use **Layouts** for individual key widths. |
+| Keyboard width & padding | Inside **Fine-tune width, padding & repeat**, adjust key padding and set **Left** and **Right** panel width caps (**Auto**, or **360** to **600 px**). Both halves share one 1U horizontal scale derived from each panel's actual layout units so matching widths (such as 1U or 1.25U) look identical on both sides. |
+| Hold delay and repeat | Inside **Fine-tune width, padding & repeat**, set how long to hold a key before it repeats and the time between repeats. |
+| Feedback | Toggle key popups, pick from 12 mechanical switch sound profiles (with sound characteristics and live preview), adjust key sound volume, and set vibration strength independently. Vibration uses the first XInput controller. |
 | Show or hide | Choose a letter and two to four modifiers from Ctrl, Alt, Shift and Win, or disable the shortcut. If another app takes the shortcut, close it and choose **Retry**. |
 | Startup | Enable **Start with Windows** to launch at sign-in. Enable **Start minimized to tray** to keep the keyboard hidden until you need it. |
 
