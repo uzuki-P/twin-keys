@@ -9,6 +9,46 @@ using Value = flutter::EncodableValue;
 #include "flutter/generated_plugin_registrant.h"
 
 namespace {
+std::optional<bool> StartWithWindows(const bool* enabled, bool& tray) {
+  constexpr auto key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+  constexpr auto name = L"TwinKeys";
+  wchar_t path[MAX_PATH];
+  const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+  if (!length || length >= MAX_PATH) return std::nullopt;
+  const std::wstring command = L"\"" + std::wstring(path) + L"\"";
+  const auto minimized = command + L" --tray";
+  if (enabled) {
+    if (*enabled) {
+      const auto& launch = tray ? minimized : command;
+      if (launch.size() > 260) return std::nullopt;
+      const DWORD bytes = static_cast<DWORD>((launch.size() + 1) * sizeof(wchar_t));
+      if (RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ,
+                          launch.c_str(), bytes) != ERROR_SUCCESS) return std::nullopt;
+    } else {
+      const auto status = RegDeleteKeyValueW(HKEY_CURRENT_USER, key, name);
+      if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND) return std::nullopt;
+    }
+  }
+  wchar_t value[MAX_PATH + 3];
+  DWORD bytes = sizeof(value);
+  const auto status = RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ,
+                                   nullptr, value, &bytes);
+  if (status == ERROR_FILE_NOT_FOUND) return false;
+  if (status != ERROR_SUCCESS) return std::nullopt;
+  tray = _wcsicmp(minimized.c_str(), value) == 0;
+  return tray || _wcsicmp(command.c_str(), value) == 0;
+}
+
+bool StartupBlocked() {
+  constexpr auto key =
+      L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+  BYTE approval[12]{};
+  DWORD bytes = sizeof(approval);
+  return RegGetValueW(HKEY_CURRENT_USER, key, L"TwinKeys", RRF_RT_REG_BINARY,
+                      nullptr, approval, &bytes) == ERROR_SUCCESS &&
+         bytes >= sizeof(DWORD) && (approval[0] == 3 || approval[0] == 7);
+}
+
 void PlayClick(int volume) {
   static std::vector<char> audio;
   static int gain = -1;
@@ -34,20 +74,24 @@ void PlayClick(int volume) {
 }
 }
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project, FlutterWindow* owner)
-    : project_(project), owner_(owner) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project, FlutterWindow* owner, bool hidden)
+    : project_(project), owner_(owner), start_hidden_(hidden) {}
 
 FlutterWindow::~FlutterWindow() {}
+
+void FlutterWindow::FitWorkArea() {
+  RECT area{};
+  if (!SystemParametersInfo(SPI_GETWORKAREA, 0, &area, 0)) return;
+  SetWindowPos(GetHandle(), HWND_TOPMOST, area.left, area.top,
+               area.right - area.left, area.bottom - area.top, SWP_NOACTIVATE);
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
   }
 
-  RECT area{};
-  SystemParametersInfo(SPI_GETWORKAREA, 0, &area, 0);
-  SetWindowPos(GetHandle(), HWND_TOPMOST, area.left, area.top,
-               area.right-area.left, area.bottom-area.top, SWP_NOACTIVATE);
+  FitWorkArea();
   RECT frame = GetClientArea();
 
   // The size here must match the window dimensions to avoid unnecessary surface
@@ -69,14 +113,30 @@ bool FlutterWindow::OnCreate() {
   tray_.uCallbackMessage = WM_APP + 1;
   tray_.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
   wcscpy_s(tray_.szTip, L"Twin Keys");
-  if (!owner_) Shell_NotifyIcon(NIM_ADD, &tray_);
+  if (!owner_ && !Shell_NotifyIcon(NIM_ADD, &tray_)) start_hidden_ = false;
 
   channel_ = std::make_unique<flutter::MethodChannel<Value>>(
       flutter_controller_->engine()->messenger(), "twin",
       &flutter::StandardMethodCodec::GetInstance());
   channel_->SetMethodCallHandler([this, hwnd](const auto& call, auto result) {
     const auto& name = call.method_name();
-    if (name == "preview" && !owner_) {
+    if (name == "startWithWindows" && !owner_) {
+      const auto mode = std::get_if<std::string>(call.arguments());
+      bool tray = mode && *mode == "tray";
+      const bool enable = true;
+      const auto state = StartWithWindows(
+          tray ? &enable : std::get_if<bool>(call.arguments()), tray);
+      if (state.value_or(false) && StartupBlocked()) {
+        result->Success(Value(std::string("blocked")));
+      } else if (state.value_or(false) && tray) {
+        result->Success(Value(std::string("tray")));
+      } else if (state.has_value()) {
+        result->Success(Value(*state));
+      } else {
+        result->Success();
+      }
+      return;
+    } else if (name == "preview" && !owner_) {
       const auto* options = std::get_if<std::string>(call.arguments());
       preview_options_ = options ? *options : "";
       PostMessage(hwnd, WM_APP + 3, 0, 0);
@@ -103,8 +163,8 @@ bool FlutterWindow::OnCreate() {
         if (!ready_) {
           ready_ = true;
           SetTimer(hwnd, 2, 180, nullptr);
-          if (!owner_ || (!owner_->preview_options_.empty() &&
-                          IsWindowVisible(owner_->GetHandle()))) Show();
+          if (!start_hidden_ && (!owner_ || (!owner_->preview_options_.empty() &&
+                          IsWindowVisible(owner_->GetHandle())))) Show();
         }
       } else if (name == "shortcut") {
         if (a.size() != 2) {
@@ -244,6 +304,24 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_DPICHANGED:
+    case WM_DISPLAYCHANGE:
+    case WM_SETTINGCHANGE:
+      PostMessage(hwnd, WM_APP + 4, 0, 0);
+      if (message == WM_DPICHANGED) return 0;
+      break;
+    case WM_APP + 4: {
+      FitWorkArea();
+      if (flutter_controller_) {
+        // Flutter caches DPI before the parent changes. Refresh it after Windows
+        // settles, even if the new work area has the same pixel dimensions.
+        const auto child = flutter_controller_->view()->GetNativeWindow();
+        const auto area = GetClientArea();
+        SendMessage(child, WM_DPICHANGED_BEFOREPARENT, 0, 0);
+        SendMessage(child, WM_SIZE, SIZE_RESTORED, MAKELPARAM(area.right, area.bottom));
+      }
+      return 0;
+    }
     case WM_APP + 3:
       UpdatePreview();
       return 0;

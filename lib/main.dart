@@ -54,6 +54,31 @@ class _BoardState extends State<Board> {
   bool choosingShortcut = false;
   Set<HotkeyModifier> draft = {};
   String? shortcutError;
+  bool shortcutUnavailable = false;
+  bool? startWithWindows;
+  bool startupBlocked = false, trayStartup = false;
+  final grabs = <int, Offset>{};
+  bool startupBusy = false, startupError = false;
+
+  Future<void> updateStartup([Object? enabled]) async {
+    if (startupBusy) return;
+    setState(() => startupBusy = true);
+    final state = await bridge.invokeMethod<Object>(
+      'startWithWindows',
+      enabled,
+    );
+    if (!mounted) return;
+    setState(() {
+      startupBusy = false;
+      startupError = state == null;
+      if (state != null) {
+        startupBlocked = state == 'blocked';
+        trayStartup = state == 'tray';
+        startWithWindows = state == true || trayStartup;
+      }
+    });
+  }
+
   static const inputError = 'Windows blocked input.';
   static const saveError = 'Could not save settings.';
   String? warning;
@@ -83,12 +108,16 @@ class _BoardState extends State<Board> {
         return;
       }
       cancel();
-      if (call.method == 'settings') setState(() => editing = true);
+      if (call.method == 'settings') {
+        if (!widget.preview) updateStartup();
+        setState(() => editing = true);
+      }
     });
     if (widget.preview) {
       editing = true;
       bridge.invokeMethod('previewReady');
     } else {
+      updateStartup();
       shortcut(o.shortcut, o.hotkeyModifiers, startup: true);
     }
   }
@@ -107,16 +136,19 @@ class _BoardState extends State<Board> {
     if (!mounted) return;
     setState(() {
       if (ok == true) {
+        shortcutUnavailable = false;
         o.shortcut = k;
         o.hotkeyModifiers = selected;
         shortcutError = null;
         choosingShortcut = false;
         warning = null;
       } else {
-        if (startup) o.shortcut = 0;
+        if (startup) shortcutUnavailable = true;
         draft = selected;
         choosingShortcut = true;
-        shortcutError = 'Shortcut unavailable. Try another combination.';
+        shortcutError = startup
+            ? '${o.shortcutLabel} is unavailable. Your shortcut is still saved.'
+            : 'Shortcut unavailable. Try another combination.';
         editing = true;
       }
     });
@@ -132,6 +164,7 @@ class _BoardState extends State<Board> {
   }
 
   void cancel() {
+    grabs.clear();
     clearPreviews();
     for (final t in repeats.values) {
       t.cancel();
@@ -243,6 +276,7 @@ class _BoardState extends State<Board> {
     cancel();
     choosingShortcut = false;
     setState(() => editing = !editing);
+    if (editing) updateStartup();
     if (!editing) save();
   }
 
@@ -344,19 +378,20 @@ class _BoardState extends State<Board> {
               for (int i = 0; i < 2; i++)
                 Positioned.fromRect(
                   rect: rects[i],
-                  child: panel(i, unit, (delta) {
+                  child: panel(i, unit, rects[i].topLeft, (target) {
                     if (editing) return;
                     final r = rects[i];
                     final dx = max(1.0, area.width - r.width - 16);
                     final dy = max(1.0, area.height - r.height - 16);
-                    final p = Offset((r.left - 8) / dx, (r.top - 8) / dy);
+
                     final next = Offset(
-                      (p.dx + delta.dx / dx).clamp(0, 1),
-                      (p.dy + delta.dy / dy).clamp(0, 1),
+                      ((target.dx - 8) / dx).clamp(0, 1),
+                      ((target.dy - 8) / dy).clamp(0, 1),
                     );
                     if (!r
                         .shift(
-                          Offset((next.dx - p.dx) * dx, (next.dy - p.dy) * dy),
+                          Offset(8 + next.dx * dx, 8 + next.dy * dy) -
+                              r.topLeft,
                         )
                         .overlaps(rects[1 - i])) {
                       setState(() {
@@ -397,7 +432,7 @@ class _BoardState extends State<Board> {
     );
   }
 
-  Widget panel(int i, double unit, ValueChanged<Offset> move) {
+  Widget panel(int i, double unit, Offset origin, ValueChanged<Offset> move) {
     final accent = i == 0 ? mint : lilac;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
@@ -413,10 +448,19 @@ class _BoardState extends State<Board> {
                   icon: Icon(Icons.tune_rounded, color: accent, size: 21),
                 ),
                 Expanded(
-                  child: GestureDetector(
+                  child: Listener(
                     behavior: HitTestBehavior.opaque,
-                    onPanUpdate: (e) => move(e.delta),
-                    onPanEnd: editing ? null : (_) => save(),
+                    onPointerDown: editing
+                        ? null
+                        : (e) => grabs[e.pointer] = e.position - origin,
+                    onPointerMove: (e) {
+                      final grab = grabs[e.pointer];
+                      if (grab != null) move(e.position - grab);
+                    },
+                    onPointerUp: (e) {
+                      if (grabs.remove(e.pointer) != null) save();
+                    },
+                    onPointerCancel: (e) => grabs.remove(e.pointer),
                     child: Center(
                       child: warning != null
                           ? Text(
@@ -680,6 +724,11 @@ class _BoardState extends State<Board> {
                           : Theme.of(context).colorScheme.error,
                     ),
                   ),
+                  if (shortcutUnavailable)
+                    TextButton(
+                      onPressed: () => shortcut(o.shortcut, o.hotkeyModifiers),
+                      child: const Text('Retry'),
+                    ),
                   const SizedBox(height: 12),
                   GridView.count(
                     primary: false,
@@ -825,6 +874,64 @@ class _BoardState extends State<Board> {
                     onEnd: () => emit([], vibrationOnly: true),
                   ),
                 const Divider(height: 24),
+                if (startupBlocked)
+                  const Text(
+                    'Start with Windows is disabled. Enable Twin Keys in Windows Settings > Apps > Startup.',
+                  )
+                else
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text(
+                      'Start with Windows',
+                      style: TextStyle(fontSize: 15),
+                    ),
+                    subtitle: startupError
+                        ? const Text(
+                            'Could not access Windows startup settings.',
+                          )
+                        : null,
+                    value: startWithWindows ?? false,
+                    onChanged: startupBusy || startWithWindows == null
+                        ? null
+                        : updateStartup,
+                  ),
+                if (startWithWindows == true)
+                  SwitchListTile(
+                    contentPadding: const EdgeInsets.only(left: 20),
+                    dense: true,
+                    title: const Text(
+                      'Start minimized to tray',
+                      style: TextStyle(fontSize: 15),
+                    ),
+                    value: trayStartup,
+                    onChanged: startupBusy
+                        ? null
+                        : (v) => updateStartup(v ? 'tray' : true),
+                  ),
+                if (startupError || startupBlocked)
+                  Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: startupBusy ? null : () => updateStartup(),
+                        child: Text(startupError ? 'Retry' : 'Check again'),
+                      ),
+                      if (startupBlocked)
+                        TextButton(
+                          onPressed: startupBusy
+                              ? null
+                              : () => updateStartup(false),
+                          child: const Text('Remove startup entry'),
+                        ),
+                    ],
+                  ),
+                if (shortcutUnavailable)
+                  Text(
+                    'Saved shortcut unavailable',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,

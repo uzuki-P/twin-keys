@@ -7,8 +7,9 @@
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  const bool hidden = wcscmp(command_line, L"--tray") == 0;
   if (HWND existing = FindWindow(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Twin Keys")) {
-    PostMessage(existing, WM_APP + 2, 0, 0);
+    if (!hidden) PostMessage(existing, WM_APP + 2, 0, 0);
     return EXIT_SUCCESS;
   }
 
@@ -29,7 +30,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project);
+  FlutterWindow window(project, nullptr, hidden);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
   if (!window.Create(L"Twin Keys", origin, size)) {

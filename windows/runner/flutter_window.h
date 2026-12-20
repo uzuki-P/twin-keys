@@ -14,7 +14,7 @@
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project, FlutterWindow* owner = nullptr);
+  explicit FlutterWindow(const flutter::DartProject& project, FlutterWindow* owner = nullptr, bool hidden = false);
   virtual ~FlutterWindow();
 
  protected:
@@ -36,6 +36,8 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<FlutterWindow> preview_;
   std::string preview_options_;
   bool listening_ = false;
+  bool start_hidden_;
+  void FitWorkArea();
   void UpdatePreview();
   int caps_state_ = -1;
   int shortcut_ = 0;

@@ -15,6 +15,10 @@ Section
 SectionEnd
 
 Section "Uninstall"
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "TwinKeys"
+  StrCmp $0 '"$INSTDIR\twin_keys.exe"' +2 0
+  StrCmp $0 '"$INSTDIR\twin_keys.exe" --tray' 0 +2
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "TwinKeys"
   Delete "$SMPROGRAMS\twin_keys.lnk"
   Delete "$INSTDIR\twin_keys.exe"
   Delete "$INSTDIR\*.dll"

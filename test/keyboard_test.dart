@@ -10,8 +10,14 @@ void main() {
   final shortcuts = <List<int>>[];
   bool allowShortcut = true;
   bool allowPress = true;
+  bool tray = false;
+  bool startup = false, allowStartup = true, blocked = false;
   setUp(() {
     shortcuts.clear();
+    tray = false;
+    startup = false;
+    allowStartup = true;
+    blocked = false;
     allowShortcut = true;
     allowPress = true;
     sent.clear();
@@ -19,6 +25,16 @@ void main() {
     previews.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(bridge, (call) async {
+          if (call.method == 'startWithWindows') {
+            if (!allowStartup) return null;
+            if (call.arguments != null) {
+              tray = call.arguments == 'tray';
+              startup = tray || call.arguments == true;
+            }
+            if (tray) return 'tray';
+            if (blocked && startup) return 'blocked';
+            return startup;
+          }
           if (call.method == 'shortcut') {
             shortcuts.add(List<int>.from(call.arguments));
             return allowShortcut;
@@ -73,7 +89,7 @@ void main() {
     await pointer.moveBy(const Offset(0, -40));
     await pointer.moveBy(const Offset(0, -80));
     await tester.pump();
-    expect(tester.getCenter(left).dy, lessThan(start.dy));
+    expect(tester.getCenter(left).dy, closeTo(start.dy - 120, .01));
     expect(tester.getCenter(right), fixed);
     await pointer.cancel();
     Size size(Finder child) => tester.getSize(
@@ -433,7 +449,7 @@ void main() {
       await tester.pumpWidget(TwinKeys(options: o));
       await tester.tap(find.byTooltip('Settings').first);
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView), const Offset(0, -580));
+      await tester.scrollUntilVisible(find.text(o.shortcutLabel), 150);
       await tester.pumpAndSettle();
       await tester.tap(find.text(o.shortcutLabel));
       await tester.pumpAndSettle();
@@ -442,6 +458,158 @@ void main() {
         tester.getTopLeft(picker).dy,
         greaterThanOrEqualTo(tester.getTopLeft(find.byType(ListView)).dy),
       );
+    },
+  );
+
+  testWidgets('Startup conflict preserves saved shortcut and permits retry', (
+    tester,
+  ) async {
+    allowShortcut = false;
+    final o = Options.load('{"shortcut":72}');
+    await tester.pumpWidget(TwinKeys(options: o));
+    await tester.pumpAndSettle();
+    expect(Options.load(o.snapshot()).shortcutLabel, 'Ctrl + Alt + H');
+    allowShortcut = true;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(shortcuts, [
+      [72, 3],
+      [72, 3],
+    ]);
+    expect(find.text('Retry'), findsNothing);
+  });
+
+  testWidgets('Start with Windows reflects the OS and handles denied changes', (
+    tester,
+  ) async {
+    startup = true;
+    await tester.pumpWidget(TwinKeys(options: Options()));
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    final title = find.text('Start with Windows');
+    await tester.scrollUntilVisible(title, 120);
+    await tester.pumpAndSettle();
+    final tile = find.ancestor(
+      of: title,
+      matching: find.byType(SwitchListTile),
+    );
+    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(startup, isFalse);
+    allowStartup = false;
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+    expect(find.textContaining('Could not access'), findsOneWidget);
+  });
+
+  testWidgets('Startup read can be retried after transient failure', (
+    tester,
+  ) async {
+    allowStartup = false;
+    await tester.pumpWidget(TwinKeys(options: Options()));
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    final title = find.text('Start with Windows');
+    await tester.scrollUntilVisible(title, 120);
+    await tester.pumpAndSettle();
+    allowStartup = true;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(startup, isTrue);
+  });
+
+  testWidgets('Windows startup block remains visible until rechecked', (
+    tester,
+  ) async {
+    startup = true;
+    blocked = true;
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(TwinKeys(options: Options()));
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    final check = find.text('Check again');
+    await tester.scrollUntilVisible(
+      find.textContaining('Start with Windows is disabled'),
+      120,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Start with Windows is disabled'),
+      findsOneWidget,
+    );
+    expect(find.text('Start with Windows'), findsNothing);
+    blocked = false;
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    final tile = find.ancestor(
+      of: find.text('Start with Windows'),
+      matching: find.byType(SwitchListTile),
+    );
+    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+  });
+
+  testWidgets(
+    'Tray option follows startup and can switch back to visible launch',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(TwinKeys(options: Options()));
+      await tester.tap(find.byTooltip('Settings').first);
+      await tester.pumpAndSettle();
+      final main = find.text('Start with Windows');
+      final mode = find.text('Start minimized to tray');
+      await tester.scrollUntilVisible(main, 120);
+      await tester.pumpAndSettle();
+      expect(mode, findsNothing);
+      await tester.tap(main);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(mode);
+      await tester.pumpAndSettle();
+      await tester.tap(mode);
+      await tester.pumpAndSettle();
+      expect(tray, isTrue);
+      await tester.tap(mode);
+      await tester.pumpAndSettle();
+      expect(tray, isFalse);
+      expect(startup, isTrue);
+    },
+  );
+  testWidgets(
+    'Live 125 and 100 percent transitions preserve drag and clipping',
+    (tester) async {
+      tester.view.physicalSize = const Size(1920, 1020);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final o = Options();
+      await tester.pumpWidget(TwinKeys(options: o));
+      for (final scale in [1.0, 1.25, 1.0]) {
+        tester.view.devicePixelRatio = scale;
+        await tester.pumpAndSettle();
+        final start = tester.getCenter(find.byTooltip('Settings').first);
+        final pointer = await tester.startGesture(start + const Offset(90, 0));
+        for (int i = 0; i < 10; i++) {
+          await pointer.moveBy(const Offset(4, -3));
+        }
+        await tester.pump();
+        await pointer.up();
+        final end = tester.getCenter(find.byTooltip('Settings').first);
+        expect((end - start - const Offset(40, -30)).distance, lessThan(.01));
+        expect(frames.last[8], (1920 - 8 * scale).round());
+        expect(frames.last[9], (1020 - 8 * scale).round());
+        expect(
+          frames.last[2],
+          (8 * scale +
+                  o.positions.first.dx * (1920 - scale * (32 + 7 * o.unit)))
+              .round(),
+        );
+      }
     },
   );
 }
