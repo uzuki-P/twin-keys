@@ -47,7 +47,7 @@ In **Settings → Layouts**, select a layout and choose **Export**. The JSON fil
 
 ## Typing and shortcuts
 
-**Raw** beside Settings controls how both panels handle modifiers. Twin Keys remembers your choice.
+**Raw** beside Settings controls how both panels handle modifiers. Twin Keys remembers your choice. Beside **Raw**, quick-action buttons open Windows **Clipboard** (`Win + V`) and the Windows **Emoji** picker (`Win + .`) with a single tap.
 
 - **Raw off (default)** lets you tap a modifier for the next key. For example, tap Ctrl and then C to copy. You can also hold a modifier while tapping another key. Tap Win twice to open Start.
 - **Raw on** sends Ctrl, Shift, Alt and Win to Windows as soon as you touch them. Hold Ctrl while clicking files in another app to select multiple items. Lift your finger to release it.
@@ -61,6 +61,7 @@ Turning Raw off, hiding the keyboard or opening Settings releases held modifiers
 | Fn + ← or → | Home or End |
 | Fn + ↑ or ↓ | Page Up or Page Down |
 | Fn + Del or Backspace | Insert or Print Screen |
+| Fn + V or . | Clipboard (`Win + V`) or Emoji (`Win + .`) |
 
 Key labels follow a US layout. Windows uses your active input language. Elevated apps and games that require hardware input may ignore simulated keystrokes.
 

@@ -100,9 +100,7 @@ void main() {
     await tester.pumpWidget(TwinKeys(options: options));
     final left = find.text('a'), right = find.text('p');
     final start = tester.getCenter(left), fixed = tester.getCenter(right);
-    final drag =
-        tester.getCenter(find.byTooltip('Settings').first) +
-        const Offset(96, 0);
+    final drag = tester.getCenter(find.byKey(const ValueKey('panel-drag-0')));
     final pointer = await tester.startGesture(drag);
     await pointer.moveBy(const Offset(0, -40));
     await pointer.moveBy(const Offset(0, -80));
@@ -634,14 +632,18 @@ void main() {
       for (final scale in [1.0, 1.25, 1.0]) {
         tester.view.devicePixelRatio = scale;
         await tester.pumpAndSettle();
-        final start = tester.getCenter(find.byTooltip('Settings').first);
-        final pointer = await tester.startGesture(start + const Offset(90, 0));
+        final start = tester.getCenter(
+          find.byKey(const ValueKey('panel-drag-0')),
+        );
+        final pointer = await tester.startGesture(start);
         for (int i = 0; i < 10; i++) {
           await pointer.moveBy(const Offset(4, -3));
         }
         await tester.pump();
         await pointer.up();
-        final end = tester.getCenter(find.byTooltip('Settings').first);
+        final end = tester.getCenter(
+          find.byKey(const ValueKey('panel-drag-0')),
+        );
         expect((end - start - const Offset(40, -30)).distance, lessThan(.01));
         expect(frames.last[8], (1920 - 8 * scale).round());
         expect(frames.last[9], (1020 - 8 * scale).round());
@@ -981,4 +983,112 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     expect(popupEvents.last, isEmpty);
   });
+
+  testWidgets(
+    'Clipboard and Emoji shortcuts sit beside Raw and send Win+V and Win+.',
+    (tester) async {
+      tester.view.physicalSize = const Size(853, 432);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final o = Options();
+      await tester.pumpWidget(TwinKeys(options: o));
+      final raw = find.byTooltip('Raw modifiers');
+      final clip = find.byTooltip('Clipboard (Win + V)');
+      final emoji = find.byTooltip('Emoji (Win + .)');
+      final drag = find.byKey(const ValueKey('panel-drag-0'));
+      expect(clip, findsNWidgets(2));
+      expect(emoji, findsNWidgets(2));
+      expect(
+        tester.getCenter(clip.first).dx,
+        greaterThan(tester.getCenter(raw.first).dx),
+      );
+      expect(
+        tester.getCenter(emoji.first).dx,
+        greaterThan(tester.getCenter(clip.first).dx),
+      );
+      expect(
+        tester.getCenter(drag).dx,
+        greaterThan(tester.getCenter(emoji.first).dx),
+      );
+
+      // Latching Shift before tapping Clipboard should clear Shift and send clean Win+V.
+      await tester.tap(find.text('Shift').first);
+      await tester.pump();
+      await tester.tap(clip.first);
+      await tester.pump();
+      expect(sent.last, [0, 0, 91, 86]);
+
+      // Tapping Emoji sends Win+.
+      await tester.tap(emoji.last);
+      await tester.pump();
+      expect(sent.last, [0, 0, 91, 190]);
+
+      // Raw held modifier is released before emitting Clipboard/Emoji.
+      await tester.tap(raw.first);
+      await tester.pumpAndSettle();
+      final ctrl = await tester.startGesture(
+        tester.getCenter(find.text('Ctrl').first),
+      );
+      expect(holds.last, [17]);
+      await tester.tap(emoji.first);
+      await tester.pump();
+      expect(holds.last, isEmpty);
+      expect(sent.last, [0, 0, 91, 190]);
+      await ctrl.up();
+
+      // Hidden while editing settings.
+      await tester.tap(find.byTooltip('Settings').first);
+      await tester.pumpAndSettle();
+      expect(clip, findsNothing);
+      expect(emoji, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Fn+V, Fn+. and custom Clip/Emoji keys emit chords without repeating',
+    (tester) async {
+      final layout = KeyLayout.standard('Quick');
+      layout.panels[0][0][0] = 'Clip';
+      layout.panels[1][0][0] = 'Emoji';
+      final parsed = KeyLayout.parse(layout.toJson());
+      expect(parsed.panels[0][0][0], 'Clip');
+      expect(parsed.panels[1][0][0], 'Emoji');
+
+      final o = Options()
+        ..layouts.add(parsed)
+        ..selectedLayout = 0;
+      await tester.pumpWidget(TwinKeys(options: o));
+
+      // Tap custom Clip key and hold past repeat delay: should emit once.
+      final clipKey = find.byIcon(Icons.content_paste_rounded).at(1);
+      final holdClip = await tester.startGesture(tester.getCenter(clipKey));
+      await tester.pump(const Duration(milliseconds: 600));
+      await holdClip.up();
+      expect(sent, [
+        [0, 0, 91, 86],
+      ]);
+
+      // Tap custom Emoji key.
+      sent.clear();
+      await tester.tap(find.byIcon(Icons.emoji_emotions_outlined).last);
+      await tester.pump();
+      expect(sent, [
+        [0, 0, 91, 190],
+      ]);
+
+      // Fn + V -> Clipboard, Fn + . -> Emoji.
+      sent.clear();
+      await tester.tap(find.text('Fn'));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.content_paste_rounded).at(2));
+      await tester.pump();
+      expect(sent.last, [0, 0, 91, 86]);
+
+      await tester.tap(find.text('Fn'));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.emoji_emotions_outlined).last);
+      await tester.pump();
+      expect(sent.last, [0, 0, 91, 190]);
+    },
+  );
 }

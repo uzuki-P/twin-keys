@@ -8,6 +8,7 @@ final availableKeys = [
   ...'1234567890'.split(''),
   'Fn',
   ...codes.keys,
+  ...chords.keys,
   for (int i = 1; i <= 12; i++) 'F$i',
 ];
 

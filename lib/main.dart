@@ -269,6 +269,13 @@ class _BoardState extends State<Board> {
     }
   }
 
+  void triggerChord(List<String> keys) {
+    if (latched.isNotEmpty || nativeHolds.isNotEmpty) {
+      setState(clearHolds);
+    }
+    emit([for (final k in keys) vk(k)]);
+  }
+
   void down(int id, String key) {
     setState(() => pointers[id] = key);
     if (modifiers.contains(key)) {
@@ -290,16 +297,24 @@ class _BoardState extends State<Board> {
         }
       }
       final target = mods.contains('Fn') ? functions[key] ?? key : key;
-      emit([
-        for (final m in mods)
-          if (m != 'Fn') vk(m),
-        vk(target),
-      ]);
+      final chord = chords[target];
+      if (chord != null) {
+        emit([for (final k in chord) vk(k)]);
+      } else {
+        emit([
+          for (final m in mods)
+            if (m != 'Fn') vk(m),
+          vk(target),
+        ]);
+      }
       return target;
     }
 
     final target = send();
-    if ({'Caps', 'Esc', 'PrtSc', 'Ins'}.contains(target)) return;
+    if ({'Caps', 'Esc', 'PrtSc', 'Ins'}.contains(target) ||
+        chords.containsKey(target)) {
+      return;
+    }
     repeats[id] = Timer(Duration(milliseconds: o.delay.round()), () {
       send();
       repeats[id] = Timer.periodic(
@@ -719,7 +734,7 @@ class _BoardState extends State<Board> {
                     tooltip: 'Settings',
                     icon: Icon(Icons.tune_rounded, color: accent, size: 21),
                   ),
-                  if (!editing)
+                  if (!editing) ...[
                     Semantics(
                       toggled: o.rawModifiers,
                       child: IconButton(
@@ -754,8 +769,32 @@ class _BoardState extends State<Board> {
                         ),
                       ),
                     ),
+                    IconButton(
+                      tooltip: 'Clipboard (Win + V)',
+                      padding: const EdgeInsets.all(4),
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => triggerChord(chords['Clip']!),
+                      icon: const Icon(Icons.content_paste_rounded, size: 19),
+                    ),
+                    IconButton(
+                      tooltip: 'Emoji (Win + .)',
+                      padding: const EdgeInsets.all(4),
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => triggerChord(chords['Emoji']!),
+                      icon: const Icon(Icons.emoji_emotions_outlined, size: 19),
+                    ),
+                  ],
                   Expanded(
                     child: Listener(
+                      key: ValueKey('panel-drag-$i'),
                       behavior: HitTestBehavior.opaque,
                       onPointerDown: editing
                           ? null
@@ -853,7 +892,7 @@ class _BoardState extends State<Board> {
                     size: 20,
                   ),
                 ),
-                if (!editing)
+                if (!editing) ...[
                   Semantics(
                     toggled: o.rawModifiers,
                     child: IconButton(
@@ -892,8 +931,40 @@ class _BoardState extends State<Board> {
                       ),
                     ),
                   ),
+                  IconButton(
+                    tooltip: 'Clipboard (Win + V)',
+                    padding: const EdgeInsets.all(4),
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => triggerChord(chords['Clip']!),
+                    icon: Icon(
+                      Icons.content_paste_rounded,
+                      color: style.headerIcon.withValues(alpha: .85),
+                      size: 19,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Emoji (Win + .)',
+                    padding: const EdgeInsets.all(4),
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => triggerChord(chords['Emoji']!),
+                    icon: Icon(
+                      Icons.emoji_emotions_outlined,
+                      color: style.headerIcon.withValues(alpha: .85),
+                      size: 19,
+                    ),
+                  ),
+                ],
                 Expanded(
                   child: Listener(
+                    key: ValueKey('panel-drag-$i'),
                     behavior: HitTestBehavior.opaque,
                     onPointerDown: editing
                         ? null
@@ -996,6 +1067,8 @@ class _BoardState extends State<Board> {
       'Win': Icons.window_rounded,
       'Space': Icons.space_bar_rounded,
       'Enter': Icons.keyboard_return_rounded,
+      'Clip': Icons.content_paste_rounded,
+      'Emoji': Icons.emoji_emotions_outlined,
       '←': Icons.arrow_back,
       '→': Icons.arrow_forward,
       '↑': Icons.arrow_upward,

@@ -58,6 +58,13 @@ const functions = {
   '↓': 'PgDn',
   'Del': 'Ins',
   'Back': 'PrtSc',
+  'V': 'Clip',
+  '.': 'Emoji',
+};
+
+const chords = {
+  'Clip': ['Win', 'V'],
+  'Emoji': ['Win', '.'],
 };
 
 const modifiers = {'Shift', 'Ctrl', 'Alt', 'Win', 'Fn'};
