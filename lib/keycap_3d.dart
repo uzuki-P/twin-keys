@@ -470,16 +470,17 @@ class _Keycap3DState extends State<Keycap3D>
           final sideBevel = (widget.unit * 0.115).clamp(4.0, 7.5);
           final idleTopBevel = (widget.unit * 0.045).clamp(2.0, 3.5);
           final idleBottomSkirt = (widget.unit * 0.21).clamp(7.5, 13.5);
-          final travel = idleBottomSkirt * 0.72;
-          final topBevel = idleTopBevel + travel * p;
-          final bottomSkirt = idleBottomSkirt - travel * p;
+          final travel = idleBottomSkirt * 0.72 * p;
+          final topBevel = idleTopBevel + travel;
+          final bottomSkirt = idleBottomSkirt - travel;
 
           return CustomPaint(
             painter: _Keycap3DPainter(
               palette: widget.palette,
               press: p,
               sideBevel: sideBevel,
-              topBevel: topBevel,
+              topBevel: idleTopBevel,
+              travel: travel,
               bottomSkirt: bottomSkirt,
             ),
             child: Padding(
@@ -489,10 +490,7 @@ class _Keycap3DState extends State<Keycap3D>
                 sideBevel + 2,
                 bottomSkirt + 1,
               ),
-              child: Transform.scale(
-                scale: 1.0 - 0.045 * p,
-                child: child,
-              ),
+              child: child,
             ),
           );
         },
@@ -506,6 +504,7 @@ class _Keycap3DPainter extends CustomPainter {
   final double press;
   final double sideBevel;
   final double topBevel;
+  final double travel;
   final double bottomSkirt;
 
   const _Keycap3DPainter({
@@ -513,6 +512,7 @@ class _Keycap3DPainter extends CustomPainter {
     required this.press,
     required this.sideBevel,
     required this.topBevel,
+    required this.travel,
     required this.bottomSkirt,
   });
 
@@ -528,12 +528,11 @@ class _Keycap3DPainter extends CustomPainter {
     );
     canvas.drawRRect(wellRRect, Paint()..color = palette.wellColor);
 
-    // 2. Base footprint (subtle compression when pressed).
-    final shrinkX = 0.7 * press;
+    // Lower the cap into the fixed well. Only the front skirt loses height.
     final baseRect = Rect.fromLTRB(
-      0.5 + shrinkX,
-      0.5 + press * 0.8,
-      size.width - 0.5 - shrinkX,
+      0.5,
+      0.5 + travel,
+      size.width - 0.5,
       size.height - 0.5,
     );
     final baseRRect = RRect.fromRectAndRadius(
@@ -827,6 +826,7 @@ class _Keycap3DPainter extends CustomPainter {
       oldDelegate.press != press ||
       oldDelegate.palette != palette ||
       oldDelegate.sideBevel != sideBevel ||
+      oldDelegate.travel != travel ||
       oldDelegate.topBevel != topBevel ||
       oldDelegate.bottomSkirt != bottomSkirt;
 }
