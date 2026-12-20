@@ -52,6 +52,8 @@ class _BoardState extends State<Board> {
 
   bool editing = false, caps = false;
   bool choosingShortcut = false;
+  Set<HotkeyModifier> draft = {};
+  String? shortcutError;
   static const inputError = 'Windows blocked input.';
   static const saveError = 'Could not save settings.';
   String? warning;
@@ -87,24 +89,34 @@ class _BoardState extends State<Board> {
       editing = true;
       bridge.invokeMethod('previewReady');
     } else {
-      shortcut(o.shortcut);
+      shortcut(o.shortcut, o.hotkeyModifiers, startup: true);
     }
   }
 
-  Future<void> shortcut(int k) async {
+  Future<void> shortcut(
+    int k,
+    Set<HotkeyModifier> selected, {
+    bool startup = false,
+  }) async {
+    if (selected.length < 2) return;
+    final mask = selected.fold<int>(0, (bits, m) => bits | m.flag);
     final ok = await bridge.invokeMethod<bool>(
       'shortcut',
-      Int32List.fromList([k]),
+      Int32List.fromList([k, mask]),
     );
     if (!mounted) return;
     setState(() {
       if (ok == true) {
         o.shortcut = k;
+        o.hotkeyModifiers = selected;
+        shortcutError = null;
         choosingShortcut = false;
         warning = null;
       } else {
-        if (k == o.shortcut) o.shortcut = 0;
-        warning = 'Shortcut in use. Choose another letter.';
+        if (startup) o.shortcut = 0;
+        draft = selected;
+        choosingShortcut = true;
+        shortcutError = 'Shortcut unavailable. Try another combination.';
         editing = true;
       }
     });
@@ -607,8 +619,8 @@ class _BoardState extends State<Board> {
       ),
     );
     Widget toggle(String name, bool enabled, ValueChanged<bool> change) =>
-        SizedBox(
-          height: 48,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
           child: SwitchListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
@@ -628,44 +640,76 @@ class _BoardState extends State<Board> {
                   onPressed: () => setState(() => choosingShortcut = false),
                   icon: const Icon(Icons.arrow_back),
                 ),
-                const Text(
-                  'Toggle shortcut',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                const Expanded(
+                  child: Text(
+                    'Toggle shortcut',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            Text(
-              warning ?? 'Choose a letter for Ctrl + Alt',
-              style: TextStyle(color: warning == null ? mint : Colors.orange),
-            ),
-            const SizedBox(height: 14),
             Expanded(
-              child: GridView.count(
-                padding: EdgeInsets.zero,
-                crossAxisCount: 6,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
+              child: ListView(
+                padding: const EdgeInsets.only(top: 8),
                 children: [
-                  for (int k = 65; k <= 90; k++)
-                    FilledButton.tonal(
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        backgroundColor: k == o.shortcut ? mint : null,
-                        foregroundColor: k == o.shortcut ? base : null,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      onPressed: () => shortcut(k),
-                      child: Text(String.fromCharCode(k)),
+                  SegmentedButton<HotkeyModifier>(
+                    showSelectedIcon: false,
+                    multiSelectionEnabled: true,
+                    segments: [
+                      for (final m in HotkeyModifier.values)
+                        ButtonSegment(value: m, label: Text(m.label)),
+                    ],
+                    selected: draft,
+                    onSelectionChanged: (next) => setState(() {
+                      if (next.length < 2) {
+                        shortcutError = 'Keep at least two modifiers selected.';
+                        return;
+                      }
+                      draft = next;
+                      shortcutError = null;
+                    }),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    shortcutError ??
+                        'Select at least two modifiers, then tap a letter.',
+                    style: TextStyle(
+                      color: shortcutError == null
+                          ? mint
+                          : Theme.of(context).colorScheme.error,
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  GridView.count(
+                    primary: false,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    crossAxisCount: 7,
+                    mainAxisSpacing: 6,
+                    crossAxisSpacing: 6,
+                    children: [
+                      for (int k = 65; k <= 90; k++)
+                        FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            backgroundColor: k == o.shortcut ? mint : null,
+                            foregroundColor: k == o.shortcut ? base : null,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => shortcut(k, draft),
+                          child: Text(String.fromCharCode(k)),
+                        ),
+                    ],
+                  ),
+                  TextButton(
+                    onPressed: () => shortcut(0, o.hotkeyModifiers),
+                    child: const Text('Turn shortcut off'),
+                  ),
                 ],
               ),
-            ),
-            TextButton(
-              onPressed: () => shortcut(0),
-              child: const Text('Turn shortcut off'),
             ),
           ],
         ),
@@ -694,7 +738,13 @@ class _BoardState extends State<Board> {
               padding: EdgeInsets.zero,
               children: [
                 if (warning != null)
-                  Text(warning!, style: const TextStyle(color: Colors.orange)),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      warning!,
+                      style: const TextStyle(color: Colors.orange),
+                    ),
+                  ),
                 SegmentedButton<Appearance>(
                   showSelectedIcon: false,
                   segments: const [
@@ -712,9 +762,12 @@ class _BoardState extends State<Board> {
                 const SizedBox(height: 8),
                 slider('Opacity', o.opacity, 0, 100, '%', (v) => o.opacity = v),
                 if (o.opacity == 0)
-                  Text(
-                    'Right-click the tray icon to restore visibility.',
-                    style: TextStyle(color: mint),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      'Right-click the tray icon to restore visibility.',
+                      style: TextStyle(color: mint),
+                    ),
                   ),
                 slider('Key size', o.unit, 34, 90, ' px', (v) => o.unit = v),
                 slider(
@@ -771,17 +824,22 @@ class _BoardState extends State<Board> {
                     onEnd: () => emit([], vibrationOnly: true),
                   ),
                 const Divider(height: 24),
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Expanded(child: Text('Show or hide')),
+                    const SizedBox(
+                      height: 48,
+                      child: Align(widthFactor: 1, child: Text('Show or hide')),
+                    ),
                     TextButton.icon(
-                      onPressed: () => setState(() => choosingShortcut = true),
+                      onPressed: () => setState(() {
+                        draft = o.hotkeyModifiers;
+                        shortcutError = null;
+                        choosingShortcut = true;
+                      }),
                       icon: const Icon(Icons.keyboard_rounded),
-                      label: Text(
-                        o.shortcut == 0
-                            ? 'Off'
-                            : 'Ctrl + Alt + ${String.fromCharCode(o.shortcut)}',
-                      ),
+                      label: Text(o.shortcutLabel),
                     ),
                   ],
                 ),

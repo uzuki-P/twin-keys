@@ -7,14 +7,22 @@ void main() {
   final previews = <String?>[];
   final frames = <List<int>>[];
   final sent = <List<int>>[];
+  final shortcuts = <List<int>>[];
+  bool allowShortcut = true;
   bool allowPress = true;
   setUp(() {
+    shortcuts.clear();
+    allowShortcut = true;
     allowPress = true;
     sent.clear();
     frames.clear();
     previews.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(bridge, (call) async {
+          if (call.method == 'shortcut') {
+            shortcuts.add(List<int>.from(call.arguments));
+            return allowShortcut;
+          }
           if (call.method == 'preview') {
             previews.add(call.arguments as String?);
           }
@@ -150,6 +158,8 @@ void main() {
       await tester.tap(find.text('Caps'));
       await tester.pumpAndSettle();
       expect(find.text('Windows blocked input.'), findsNWidgets(2));
+      shortcuts.clear();
+      allowShortcut = true;
       allowPress = true;
       await tester.tap(find.text('a'));
       await tester.pumpAndSettle();
@@ -354,6 +364,62 @@ void main() {
       await tester.tap(find.text('p'));
       expect(sent.last, [50, 35, 80]);
       await tester.pumpAndSettle();
+    },
+  );
+
+  test(
+    'Default shortcut migrates while custom letters and Off survive upgrades',
+    () {
+      expect(Options().shortcutLabel, 'Ctrl + Alt + Shift + K');
+      expect(
+        Options.load('{"shortcut":75}').shortcutLabel,
+        'Ctrl + Alt + Shift + K',
+      );
+      expect(Options.load('{"shortcut":72}').shortcutLabel, 'Ctrl + Alt + H');
+      expect(Options.load('{"shortcut":0}').shortcutLabel, 'Off');
+      expect(
+        Options.load(
+          '{"shortcut":75,"modifiers":["ctrl","ctrl","bad"]}',
+        ).hotkeyModifiers.length,
+        3,
+      );
+    },
+  );
+  testWidgets(
+    'Two modifier minimum, conflict rollback, and same letter remapping',
+    (tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final o = Options();
+      await tester.pumpWidget(TwinKeys(options: o));
+      expect(shortcuts.single, [75, 7]);
+      await tester.tap(find.byTooltip('Settings').first);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text(o.shortcutLabel), 150);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(o.shortcutLabel));
+      await tester.pumpAndSettle();
+      Future<void> press(String label) async {
+        await tester.tap(find.text(label).first);
+        await tester.pumpAndSettle();
+      }
+
+      await press('Shift');
+      await press('Ctrl');
+      expect(
+        find.text('Keep at least two modifiers selected.'),
+        findsOneWidget,
+      );
+      allowShortcut = false;
+      await press('K');
+      expect(shortcuts.last, [75, 3]);
+      expect(o.shortcutLabel, 'Ctrl + Alt + Shift + K');
+      allowShortcut = true;
+      await press('Win');
+      await press('K');
+      expect(shortcuts.last, [75, 11]);
+      expect(Options.load(o.snapshot()).shortcutLabel, 'Ctrl + Alt + Win + K');
     },
   );
 }

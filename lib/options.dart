@@ -4,7 +4,31 @@ import 'dart:ui';
 
 enum Appearance { auto, light, dark }
 
+enum HotkeyModifier {
+  ctrl('Ctrl', 2),
+  alt('Alt', 1),
+  shift('Shift', 4),
+  win('Win', 8);
+
+  const HotkeyModifier(this.label, this.flag);
+  final String label;
+  final int flag;
+}
+
 class Options {
+  Set<HotkeyModifier> hotkeyModifiers = const {
+    HotkeyModifier.ctrl,
+    HotkeyModifier.alt,
+    HotkeyModifier.shift,
+  };
+  String get shortcutLabel => shortcut == 0
+      ? 'Off'
+      : [
+          for (final m in HotkeyModifier.values)
+            if (hotkeyModifiers.contains(m)) m.label,
+          String.fromCharCode(shortcut),
+        ].join(' + ');
+
   Appearance appearance = Appearance.auto;
   bool popups = true;
   double strength = 35, volume = 100;
@@ -38,6 +62,15 @@ class Options {
       o.interval = read('interval', 65, 25, 300);
       o.shortcut = read('shortcut', 75, 0, 90).round();
       if (o.shortcut < 65) o.shortcut = 0;
+      final saved = m['modifiers'];
+      if (saved is List) {
+        final parsed = HotkeyModifier.values
+            .where((v) => saved.contains(v.name))
+            .toSet();
+        if (parsed.length >= 2) o.hotkeyModifiers = parsed;
+      } else if (o.shortcut != 0 && o.shortcut != 75) {
+        o.hotkeyModifiers = const {HotkeyModifier.ctrl, HotkeyModifier.alt};
+      }
       o.uniform = m['uniform'] == true;
       o.sound = m['sound'] == true;
       o.vibration = m['vibration'] == true;
@@ -74,6 +107,7 @@ class Options {
     'sound': sound,
     'vibration': vibration,
     'shortcut': shortcut,
+    'modifiers': hotkeyModifiers.map((v) => v.name).toList(),
     for (int i = 0; i < 2; i++) ...{
       'x$i': positions[i].dx,
       'y$i': positions[i].dy,

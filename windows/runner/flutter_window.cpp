@@ -107,14 +107,26 @@ bool FlutterWindow::OnCreate() {
                           IsWindowVisible(owner_->GetHandle()))) Show();
         }
       } else if (name == "shortcut") {
-        int id = a[0] + 1;
+        if (a.size() != 2) {
+          result->Success(Value(false));
+          return;
+        }
+        const int key = a[0];
+        const UINT mods = static_cast<UINT>(a[1]);
+        constexpr UINT allowed = MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_WIN;
+        if (key && (key < 'A' || key > 'Z' || (mods & ~allowed) ||
+                    !(mods & (mods - 1)))) {
+          result->Success(Value(false));
+          return;
+        }
+        const int id = key ? (static_cast<int>(mods) << 8) | key : 0;
         if (id != shortcut_) {
-          if (a[0] && !RegisterHotKey(hwnd, id, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, a[0])) {
+          if (key && !RegisterHotKey(hwnd, id, mods | MOD_NOREPEAT, key)) {
             result->Success(Value(false));
             return;
           }
           if (shortcut_) UnregisterHotKey(hwnd, shortcut_);
-          shortcut_ = a[0] ? id : 0;
+          shortcut_ = id;
         }
         result->Success(Value(true));
         return;
