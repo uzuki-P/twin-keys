@@ -16,3 +16,9 @@ check:
 build-exe:
     ~/.local/share/flutter-kvm/build-exe
     bash windows/package.sh
+
+# Build the Windows x64 release and stage the NSIS installer.
+[windows]
+build-exe:
+    flutter build windows --release
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File windows/package.ps1

@@ -1,18 +1,61 @@
 # Twin Keys
 
-Twin Keys is a Windows touchscreen keyboard for handheld PCs. Launch it, focus a text field, and tap the keys. Drag each colored grip to move that panel. The gap between panels stays available to other apps.
+A split touchscreen keyboard for Windows handhelds like the ROG Ally. Move each half within thumb reach and keep the middle of your screen free. Tapping a key sends input to the app you’re using.
 
-- Press **Ctrl + Alt + Shift + K** to hide or show the keyboard. In Settings, open **Show or hide**. Select at least two of Ctrl, Alt, Shift and Win, then tap a letter. You can also turn the shortcut off. The shortcut works while Twin Keys runs.
-- Click the tray icon to toggle the keyboard. At 0% opacity, use the shortcut or right-click the tray icon and choose **Show settings** to restore visibility. At 0%, Windows passes taps through to the app underneath.
-- Tap Shift, Ctrl, Alt, or Win before another key, or hold the modifier while tapping. Tap Win twice to open Start. Fn changes the number row to F1 through F12. Fn also exposes Home, End, Page Up, Page Down, Insert and Print Screen.
-- The legends assume a US keyboard. Windows uses the active input language. Apps that require raw hardware input or run at higher privileges may ignore simulated keystrokes.
-- Open either sliders button to adjust the key size, padding, uniform widths, feedback and repeat. Key size is capped to fit the primary work area. Vibration targets XInput controller 1.
-- While Settings is open, the two panels dock below it. You can type to try changes. The keys preview opacity over the desktop while Settings stays opaque. Done restores your saved panel positions.
-- Auto follows the Windows app theme. Choose Light or Dark to override it. Turn off Key popups to hide enlarged characters while typing sensitive text.
-- Enable Key sound to adjust Volume. The slider controls Twin Keys only.
-- Enable Controller vibration to reveal Strength. Releasing the slider plays a sample pulse.
-- Select Done to save preferences under `%LOCALAPPDATA%\TwinKeys`. Exit from Settings or the tray menu.
+**[Download Twin Keys for Windows x64](https://github.com/uzuki-P/twin_keys/releases/latest/download/TwinKeys-Setup.exe)** · [Releases and checksums](https://github.com/uzuki-P/twin_keys/releases) · [Windows builds](https://github.com/uzuki-P/twin_keys/actions/workflows/windows-exe.yml)
 
-## Development
+The installer link becomes available with the first GitHub release.
 
-Use Flutter with Dart 3.10.9 or later and the Windows desktop toolchain. Run `flutter pub get`, then `just check` for analysis and tests. Launch with `just dev` on Windows. Use `flutter build windows` for the release directory. The optional Linux recipe `just build-exe` uses a locally configured Windows KVM helper to bump the version and package an unsigned installer.
+![Twin Keys on Windows 11 with the two keyboard halves in the lower corners](docs/twin-keys.png)
+
+## Get started
+
+1. Run `TwinKeys-Setup.exe`, then launch Twin Keys from the Start menu. The installer is unsigned.
+2. Focus a text field in another app and tap the keys. Drag the colored grip above each half to reposition it.
+3. Press **Ctrl + Alt + Shift + K** or click the tray icon to hide or show the keyboard.
+4. Open **Settings** on either half. The panels dock below the settings window so you can type while adjusting them. Select **Done** to save and restore their positions.
+
+## Make it fit your handheld
+
+| Setting | What you can change |
+| --- | --- |
+| Layout | Adjust key size and padding. Enable **Uniform 1U keys** to give wide keys like Space the same width as letters. |
+| Appearance | Choose Light, Dark, or Auto. Preview opacity over the desktop and turn off character popups for sensitive input. |
+| Key repeat | Set how long to hold a key before it repeats and the interval between repeats. |
+| Feedback | Adjust key sound volume and vibration strength independently. Vibration uses the first XInput controller. |
+| Show or hide | Pick a letter and two to four modifiers from Ctrl, Alt, Shift, and Win. You can also disable the shortcut. |
+| Startup | Enable **Start with Windows** to launch at sign-in. Enable **Start minimized to tray** to keep the keyboard hidden until you need it. |
+
+![Dark theme with live key size, padding, opacity, and repeat controls above the keyboard](docs/settings.png)
+
+Twin Keys fits the primary display’s work area and adapts when Windows scaling changes. At **0% opacity**, taps pass through to the desktop. Use the shortcut or right-click the tray icon and choose **Show settings** to restore visibility.
+
+## Typing tips
+
+- Tap a modifier before the next key, or hold it while typing with the other hand. Tap Win twice to open Start.
+- Use **Fn** for F1 through F12, Home, End, Page Up, Page Down, Insert, and Print Screen.
+- If another app takes your shortcut, close that app and choose **Retry**, or select another combination. Your saved shortcut survives the conflict.
+
+Key labels follow a US layout. Windows uses your active input language. Elevated apps and games that require raw hardware input may ignore simulated keystrokes. Preferences are stored in `%LOCALAPPDATA%\TwinKeys`.
+
+## Build on Windows
+
+Use Flutter 3.38.10 with Visual Studio’s **Desktop development with C++** workload. Install [just](https://github.com/casey/just) and [NSIS 3](https://nsis.sourceforge.io/) to use the packaging recipe.
+
+```powershell
+flutter pub get --enforce-lockfile
+just check
+just dev
+```
+
+After closing the app, run `just build-exe` to create the Windows x64 installer in `_apk/`. For an unpackaged build, run `flutter build windows --release`.
+
+## GitHub builds and releases
+
+The [Windows workflow](.github/workflows/windows-exe.yml) runs analysis and tests, builds the app, and packages the installer. Pull requests and pushes to `main` skip documentation-only changes. You can also run the workflow manually. Build artifacts are retained for seven days.
+
+To publish a release, update the version in [pubspec.yaml](pubspec.yaml), commit it, and push a matching tag without the build number. For example, `0.1.17+17` uses `v0.1.17`. A successful tag build publishes `TwinKeys-Setup.exe` and `SHA256SUMS` to GitHub Releases.
+
+## License
+
+Twin Keys is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).

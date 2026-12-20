@@ -1,0 +1,70 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-exe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exe:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set timezone
+        run: tzutil /s "SE Asia Standard Time"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.10'
+          channel: stable
+      - uses: extractions/setup-just@v3
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+      - run: flutter pub get --enforce-lockfile
+      - run: just check
+      - run: just build-exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: twin_keys-exe
+          path: _apk/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: exe
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: twin_keys-exe
+          path: installer
+      - name: Publish tagged installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(awk '/^version:/ {print $2}' pubspec.yaml)
+          test "$GITHUB_REF_NAME" = "v${version%+*}"
+          mv installer/*.exe TwinKeys-Setup.exe
+          sha256sum TwinKeys-Setup.exe > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" TwinKeys-Setup.exe SHA256SUMS \
+            --verify-tag --title "Twin Keys $version" --generate-notes
