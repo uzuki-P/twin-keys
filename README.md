@@ -7,6 +7,9 @@ Twin Keys is a Windows touchscreen keyboard for handheld PCs. Launch it, focus a
 - Tap Shift, Ctrl, Alt, or Win before another key, or hold the modifier while tapping. Tap Win twice to open Start. Fn changes the number row to F1 through F12. Fn also exposes Home, End, Page Up, Page Down, Insert and Print Screen.
 - The legends assume a US keyboard. Windows uses the active input language. Apps that require raw hardware input or run at higher privileges may ignore simulated keystrokes.
 - Open either sliders button to adjust the key size, padding, uniform widths, feedback and repeat. Key size is capped to fit the primary work area. Vibration targets XInput controller 1.
+- While Settings is open, the two panels dock below it. You can type to try changes. Opacity previews against a neutral background. Done restores your saved panel positions and applies opacity over the desktop.
+- Auto follows the Windows app theme. Choose Light or Dark to override it. Turn off Key popups to hide enlarged characters while typing sensitive text.
+- Enable Controller vibration to reveal Strength. Releasing the slider plays a sample pulse.
 - Select Done to save preferences under `%LOCALAPPDATA%\TwinKeys`. Exit from Settings or the tray menu.
 
 ## Development

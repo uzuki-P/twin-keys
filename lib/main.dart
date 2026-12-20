@@ -9,27 +9,14 @@ import 'layout.dart';
 import 'options.dart';
 
 const bridge = MethodChannel('twin');
-const mint = Color(0xff6cead4),
-    lilac = Color(0xffc4aeff),
-    base = Color(0xff14171f);
-
 void main() => runApp(TwinKeys(options: Options.load()));
 
 class TwinKeys extends StatelessWidget {
   final Options options;
   const TwinKeys({super.key, required this.options});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: mint,
-        brightness: Brightness.dark,
-      ),
-      fontFamily: 'Segoe UI',
-    ),
-    home: Board(options),
-  );
+  Widget build(BuildContext context) =>
+      MaterialApp(debugShowCheckedModeBanner: false, home: Board(options));
 }
 
 class Board extends StatefulWidget {
@@ -41,6 +28,20 @@ class Board extends StatefulWidget {
 
 class _BoardState extends State<Board> {
   Options get o => widget.options;
+  bool light = false;
+  Color get base => light ? const Color(0xffe4e9f1) : const Color(0xff14171f);
+  Color get mint => light ? const Color(0xff00695e) : const Color(0xff6cead4);
+  Color get lilac => light ? const Color(0xff6641af) : const Color(0xffc4aeff);
+  final previews = <int, ({Rect rect, String label, Color color})>{};
+  final dismissals = <int, Timer>{};
+  void clearPreviews() {
+    for (final timer in dismissals.values) {
+      timer.cancel();
+    }
+    dismissals.clear();
+    previews.clear();
+  }
+
   bool editing = false, caps = false;
   bool choosingShortcut = false;
   static const inputError = 'Windows blocked input.';
@@ -98,6 +99,7 @@ class _BoardState extends State<Board> {
   }
 
   void cancel() {
+    clearPreviews();
     for (final t in repeats.values) {
       t.cancel();
     }
@@ -110,6 +112,7 @@ class _BoardState extends State<Board> {
 
   @override
   void dispose() {
+    clearPreviews();
     bridge.setMethodCallHandler(null);
     for (final t in repeats.values) {
       t.cancel();
@@ -120,7 +123,11 @@ class _BoardState extends State<Board> {
   Future<void> emit(List<int> chord) async {
     final ok = await bridge.invokeMethod<bool>(
       'press',
-      Int32List.fromList([o.sound ? 1 : 0, o.vibration ? 1 : 0, ...chord]),
+      Int32List.fromList([
+        o.sound ? 1 : 0,
+        o.vibration ? o.strength.round() : 0,
+        ...chord,
+      ]),
     );
     if (!mounted || chord.isEmpty) return;
     if (ok == false) {
@@ -168,6 +175,14 @@ class _BoardState extends State<Board> {
 
   void up(int id, {bool cancelled = false}) {
     repeats.remove(id)?.cancel();
+    if (cancelled) {
+      previews.remove(id);
+    } else if (previews.containsKey(id)) {
+      dismissals[id] = Timer(const Duration(milliseconds: 115), () {
+        dismissals.remove(id);
+        setState(() => previews.remove(id));
+      });
+    }
     setState(() {
       final key = pointers.remove(id);
       if (key != null &&
@@ -192,11 +207,17 @@ class _BoardState extends State<Board> {
 
   @override
   Widget build(BuildContext context) {
+    light = switch (o.appearance) {
+      Appearance.auto =>
+        MediaQuery.platformBrightnessOf(context) == Brightness.light,
+      Appearance.light => true,
+      Appearance.dark => false,
+    };
     final screen = MediaQuery.sizeOf(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final unit = min(
       o.unit,
-      min((screen.width - 56) / 16, (screen.height - 74) / 5),
+      min((screen.width - 56) / 16, (screen.height - (editing ? 284 : 74)) / 5),
     ).clamp(1.0, 90.0);
     final area = Offset.zero & screen;
     final rects = [
@@ -212,15 +233,37 @@ class _BoardState extends State<Board> {
       rects[0] = rects.first.shift(Offset(8 - rects.first.left, 0));
       rects[1] = rects.last.shift(Offset(area.width - 8 - rects.last.right, 0));
     }
-    final card = Rect.fromCenter(
-      center: area.center,
-      width: min(462, area.width),
-      height: min(524, area.height),
+    final height = min(
+      524.0,
+      max(198.0, area.height - rects.first.height - 32),
     );
+    final card = Rect.fromLTWH(
+      (area.width - min(462.0, area.width)) / 2,
+      8,
+      min(462, area.width),
+      height,
+    );
+    if (editing) {
+      for (var i = 0; i < 2; i++) {
+        final r = rects[i];
+        rects[i] = r.shift(
+          Offset(
+            i == 0 ? 8 - r.left : area.width - 8 - r.right,
+            area.bottom - 8 - r.bottom,
+          ),
+        );
+      }
+    }
+    final visible = !editing || o.opacity > 0;
+    final regions = [
+      if (editing) card,
+      if (visible) ...rects,
+      for (final bubble in previews.values) bubble.rect,
+    ];
     final frame = [
       editing ? 255 : (o.opacity * 2.55).round(),
       (32 * ratio).round(),
-      for (final r in editing ? [card] : rects)
+      for (final r in regions)
         for (final n in [r.left, r.top, r.right, r.bottom]) (n * ratio).round(),
     ];
     if (!listEquals(previous, frame)) {
@@ -231,42 +274,85 @@ class _BoardState extends State<Board> {
         }
       });
     }
-    return Material(
-      color: base,
-      child: Stack(
-        children: [
-          if (editing)
-            Positioned.fromRect(rect: card, child: preferences())
-          else
-            for (int i = 0; i < 2; i++)
+    return Theme(
+      data: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: mint,
+          brightness: light ? Brightness.light : Brightness.dark,
+        ),
+        fontFamily: 'Segoe UI',
+      ),
+      child: Material(
+        color: base,
+        child: Stack(
+          children: [
+            if (editing) Positioned.fromRect(rect: card, child: preferences()),
+            if (visible)
+              for (int i = 0; i < 2; i++)
+                Positioned.fromRect(
+                  rect: rects[i],
+                  child: ColoredBox(
+                    color: const Color(0xff8492a6),
+                    child: Opacity(
+                      opacity: editing ? o.opacity / 100 : 1,
+                      child: ColoredBox(
+                        color: base,
+                        child: panel(i, unit, (delta) {
+                          if (editing) return;
+                          final r = rects[i];
+                          final dx = max(1.0, area.width - r.width - 16);
+                          final dy = max(1.0, area.height - r.height - 16);
+                          final p = Offset((r.left - 8) / dx, (r.top - 8) / dy);
+                          final next = Offset(
+                            (p.dx + delta.dx / dx).clamp(0, 1),
+                            (p.dy + delta.dy / dy).clamp(0, 1),
+                          );
+                          if (!r
+                              .shift(
+                                Offset(
+                                  (next.dx - p.dx) * dx,
+                                  (next.dy - p.dy) * dy,
+                                ),
+                              )
+                              .overlaps(rects[1 - i])) {
+                            setState(() {
+                              final other = rects[1 - i];
+                              o.positions[1 - i] = Offset(
+                                (other.left - 8) /
+                                    (area.width - other.width - 16),
+                                (other.top - 8) / dy,
+                              );
+                              o.positions[i] = next;
+                            });
+                          }
+                        }),
+                      ),
+                    ),
+                  ),
+                ),
+            for (final bubble in previews.values)
               Positioned.fromRect(
-                rect: rects[i],
-                child: panel(i, unit, (delta) {
-                  final r = rects[i];
-                  final dx = max(1.0, area.width - r.width - 16);
-                  final dy = max(1.0, area.height - r.height - 16);
-                  final p = Offset((r.left - 8) / dx, (r.top - 8) / dy);
-                  final next = Offset(
-                    (p.dx + delta.dx / dx).clamp(0, 1),
-                    (p.dy + delta.dy / dy).clamp(0, 1),
-                  );
-                  if (!r
-                      .shift(
-                        Offset((next.dx - p.dx) * dx, (next.dy - p.dy) * dy),
-                      )
-                      .overlaps(rects[1 - i])) {
-                    setState(() {
-                      final other = rects[1 - i];
-                      o.positions[1 - i] = Offset(
-                        (other.left - 8) / (area.width - other.width - 16),
-                        (other.top - 8) / dy,
-                      );
-                      o.positions[i] = next;
-                    });
-                  }
-                }),
+                rect: bubble.rect,
+                child: IgnorePointer(
+                  child: Material(
+                    elevation: 5,
+                    color: bubble.color,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Center(
+                      child: Text(
+                        bubble.label,
+                        style: TextStyle(
+                          color: base,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 31,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -290,7 +376,7 @@ class _BoardState extends State<Board> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onPanUpdate: (e) => move(e.delta),
-                    onPanEnd: (_) => save(),
+                    onPanEnd: editing ? null : (_) => save(),
                     child: Center(
                       child: warning != null
                           ? Text(
@@ -326,7 +412,9 @@ class _BoardState extends State<Board> {
                     : MainAxisAlignment.end,
                 children: [
                   for (final key in row.split(' '))
-                    if (o.uniform)
+                    if (o.uniform ||
+                        '←↑↓→'.contains(key) ||
+                        i == 1 && key == 'Shift')
                       SizedBox(width: unit, child: cap(key, accent, unit))
                     else
                       Expanded(
@@ -371,54 +459,82 @@ class _BoardState extends State<Board> {
         ? base
         : main
         ? accent
+        : light
+        ? const Color(0xff182231)
         : Colors.white;
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (e) => down(e.pointer, key),
-      onPointerUp: (e) => up(e.pointer),
-      onPointerCancel: (e) => up(e.pointer, cancelled: true),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 65),
-        margin: EdgeInsets.all(min(unit * .17, o.padding)),
-        decoration: BoxDecoration(
-          color: on
-              ? accent
-              : main
-              ? Color.alphaBlend(accent.withValues(alpha: .18), base)
-              : key.length > 1
-              ? const Color(0xff272c38)
-              : const Color(0xff363d4b),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        padding: const EdgeInsets.all(3),
-        child: Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: icons.containsKey(label)
-                ? Icon(icons[label], size: 21, color: ink)
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (fn == null && symbols.containsKey(key))
+    return Builder(
+      builder: (keyContext) => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) {
+          if (o.popups &&
+              key.length == 1 &&
+              !icons.containsKey(key) &&
+              fn == null) {
+            final keyBox = keyContext.findRenderObject()! as RenderBox;
+            final origin = keyBox.localToGlobal(Offset.zero);
+            final size = MediaQuery.sizeOf(context);
+            final x = (origin.dx + keyBox.size.width / 2 - 27).clamp(
+              0.0,
+              size.width - 54,
+            );
+            final y = origin.dy >= 66 ? origin.dy - 66 : origin.dy + unit + 2;
+            previews[e.pointer] = (
+              rect: Rect.fromLTWH(x, y, 54, 62),
+              label: label,
+              color: accent,
+            );
+          }
+          down(e.pointer, key);
+        },
+        onPointerUp: (e) => up(e.pointer),
+        onPointerCancel: (e) => up(e.pointer, cancelled: true),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 65),
+          margin: EdgeInsets.all(min(unit * .17, o.padding)),
+          decoration: BoxDecoration(
+            color: on
+                ? accent
+                : main
+                ? Color.alphaBlend(accent.withValues(alpha: .18), base)
+                : key.length > 1
+                ? light
+                      ? const Color(0xffced7e4)
+                      : const Color(0xff272c38)
+                : light
+                ? Colors.white
+                : const Color(0xff363d4b),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          padding: const EdgeInsets.all(3),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: icons.containsKey(label)
+                  ? Icon(icons[label], size: 21, color: ink)
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (fn == null && symbols.containsKey(key))
+                          Text(
+                            shifted ? key : symbols[key]!,
+                            style: TextStyle(
+                              color: ink.withValues(alpha: .7),
+                              height: 1,
+                              fontSize: 12,
+                            ),
+                          ),
                         Text(
-                          shifted ? key : symbols[key]!,
+                          label,
                           style: TextStyle(
-                            color: ink.withValues(alpha: .7),
-                            height: 1,
-                            fontSize: 12,
+                            color: ink,
+                            fontSize: label.length > 1 ? 14 : 19,
+                            fontWeight: FontWeight.w500,
+                            height: 1.15,
                           ),
                         ),
-                      Text(
-                        label,
-                        style: TextStyle(
-                          color: ink,
-                          fontSize: label.length > 1 ? 14 : 19,
-                          fontWeight: FontWeight.w500,
-                          height: 1.15,
-                        ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),
@@ -432,8 +548,9 @@ class _BoardState extends State<Board> {
       double low,
       double high,
       String suffix,
-      ValueChanged<double> change,
-    ) => SizedBox(
+      ValueChanged<double> change, {
+      VoidCallback? onEnd,
+    }) => SizedBox(
       height: 45,
       child: Row(
         children: [
@@ -444,6 +561,7 @@ class _BoardState extends State<Board> {
               min: low,
               max: high,
               onChanged: (v) => setState(() => change(v.roundToDouble())),
+              onChangeEnd: onEnd == null ? null : (_) => onEnd(),
             ),
           ),
           SizedBox(
@@ -451,7 +569,7 @@ class _BoardState extends State<Board> {
             child: Text(
               '${value.round()}$suffix',
               textAlign: TextAlign.end,
-              style: const TextStyle(color: mint),
+              style: TextStyle(color: mint),
             ),
           ),
         ],
@@ -525,7 +643,7 @@ class _BoardState extends State<Board> {
         children: [
           Row(
             children: [
-              const Icon(Icons.keyboard_rounded, color: mint),
+              Icon(Icons.keyboard_rounded, color: mint),
               const SizedBox(width: 10),
               const Expanded(
                 child: Text(
@@ -542,9 +660,23 @@ class _BoardState extends State<Board> {
               children: [
                 if (warning != null)
                   Text(warning!, style: const TextStyle(color: Colors.orange)),
+                SegmentedButton<Appearance>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: Appearance.auto, label: Text('Auto')),
+                    ButtonSegment(
+                      value: Appearance.light,
+                      label: Text('Light'),
+                    ),
+                    ButtonSegment(value: Appearance.dark, label: Text('Dark')),
+                  ],
+                  selected: {o.appearance},
+                  onSelectionChanged: (v) =>
+                      setState(() => o.appearance = v.single),
+                ),
                 slider('Opacity', o.opacity, 0, 100, '%', (v) => o.opacity = v),
                 if (o.opacity == 0)
-                  const Text(
+                  Text(
                     'Right-click the tray icon to restore visibility.',
                     style: TextStyle(color: mint),
                   ),
@@ -575,12 +707,22 @@ class _BoardState extends State<Board> {
                   ' ms',
                   (v) => o.interval = v,
                 ),
+                toggle('Key popups', o.popups, (v) => o.popups = v),
                 toggle('Key sound', o.sound, (v) => o.sound = v),
-                toggle(
-                  'Controller vibration',
-                  o.vibration,
-                  (v) => o.vibration = v,
-                ),
+                toggle('Controller vibration', o.vibration, (v) {
+                  o.vibration = v;
+                  if (v) emit([]);
+                }),
+                if (o.vibration)
+                  slider(
+                    'Strength',
+                    o.strength,
+                    1,
+                    100,
+                    '%',
+                    (v) => o.strength = v,
+                    onEnd: () => emit([]),
+                  ),
                 const Divider(),
                 Row(
                   children: [

@@ -103,7 +103,8 @@ bool FlutterWindow::OnCreate() {
         if (a[0]) PlaySound(MAKEINTRESOURCE(102), GetModuleHandle(nullptr),
                             SND_RESOURCE | SND_ASYNC | SND_NODEFAULT);
         if (a[1]) {
-          XINPUT_VIBRATION pulse{19000, 23000};
+          const auto power = static_cast<WORD>(65535 * a[1] / 100);
+          XINPUT_VIBRATION pulse{static_cast<WORD>(power * 83 / 100), power};
           if (XInputSetState(0, &pulse) == ERROR_SUCCESS) {
             SetTimer(hwnd, 1, 45, nullptr);
             vibrating_ = true;

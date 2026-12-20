@@ -122,8 +122,8 @@ void main() {
       final touch = await tester.startGesture(tester.getCenter(find.text('a')));
       await tester.pump(const Duration(milliseconds: 349));
       expect(sent, [
-        [1, 1, 65],
-        [1, 1, 65],
+        [1, 35, 65],
+        [1, 35, 65],
       ]);
       await tester.pump(const Duration(milliseconds: 1));
       expect(sent.length, 3);
@@ -161,7 +161,7 @@ void main() {
     await tester.pumpWidget(TwinKeys(options: options));
     await tester.tap(find.byTooltip('Settings').first);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Off'));
+    await tester.scrollUntilVisible(find.text('Off'), 150);
     await tester.tap(find.text('Off'));
     await tester.pumpAndSettle();
     final f = frames.last;
@@ -178,4 +178,84 @@ void main() {
     await tester.pumpAndSettle();
     expect(options.shortcut, 90);
   });
+
+  testWidgets('Live settings keep both halves visible with aligned arrows', (
+    tester,
+  ) async {
+    await tester.pumpWidget(TwinKeys(options: Options()));
+    final up = tester.getCenter(find.byIcon(Icons.arrow_upward));
+    final down = tester.getCenter(find.byIcon(Icons.arrow_downward));
+    expect(up.dx, closeTo(down.dx, 0.1));
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    expect(find.text('a'), findsOneWidget);
+    expect(find.text('p'), findsOneWidget);
+    expect(frames.last.length, 14);
+  });
+
+  testWidgets('Character popup survives quick taps, then clears', (
+    tester,
+  ) async {
+    final o = Options();
+    await tester.pumpWidget(TwinKeys(options: o));
+    await tester.tap(find.text('a'));
+    await tester.pump();
+    expect(find.text('a'), findsNWidgets(2));
+    await tester.pump(const Duration(milliseconds: 135));
+    expect(find.text('a'), findsOneWidget);
+    o.popups = false;
+    await tester.tap(find.text('a'));
+    await tester.pump();
+    expect(find.text('a'), findsOneWidget);
+  });
+  testWidgets('Appearance changes live, strength reaches the Windows channel', (
+    tester,
+  ) async {
+    final o = Options()
+      ..vibration = true
+      ..strength = 80;
+    await tester.pumpWidget(TwinKeys(options: o));
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    for (final name in ['Dark', 'Light', 'Auto']) {
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+      expect(o.appearance.name, name.toLowerCase());
+      expect(
+        Theme.of(tester.element(find.text('p'))).brightness,
+        name == 'Dark' ? Brightness.dark : Brightness.light,
+      );
+    }
+    await tester.tap(find.text('p'));
+    expect(sent.last, [0, 80, 80]);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    '1U arrows and maximum size stay clear of settings on handheld displays',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final o = Options()
+        ..uniform = true
+        ..unit = 90;
+      await tester.pumpWidget(TwinKeys(options: o));
+      await tester.tap(find.byTooltip('Settings').first);
+      for (final size in [
+        const Size(1280, 672),
+        const Size(853, 432),
+        const Size(1920, 1080),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        final frame = frames.last;
+        expect(frame[5], lessThan(frame[7]));
+        expect(
+          tester.getCenter(find.byIcon(Icons.arrow_upward)).dx,
+          closeTo(tester.getCenter(find.byIcon(Icons.arrow_downward)).dx, 0.1),
+        );
+        expect(tester.getCenter(find.text('p')).dy, lessThan(size.height));
+      }
+    },
+  );
 }

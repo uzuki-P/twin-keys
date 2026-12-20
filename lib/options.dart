@@ -2,7 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
+enum Appearance { auto, light, dark }
+
 class Options {
+  Appearance appearance = Appearance.auto;
+  bool popups = true;
+  double strength = 35;
   double opacity = 100, padding = 2, unit = 54, delay = 420, interval = 65;
   bool uniform = false, sound = false, vibration = false;
   int shortcut = 75;
@@ -19,6 +24,12 @@ class Options {
       final m = jsonDecode(file?.readAsStringSync() ?? '{}') as Map;
       double read(String name, double fallback, double min, double max) =>
           (m[name] as num? ?? fallback).clamp(min, max).toDouble();
+      o.strength = read('strength', 35, 1, 100);
+      o.popups = m['popups'] != false;
+      o.appearance = Appearance.values.firstWhere(
+        (a) => a.name == m['theme'],
+        orElse: () => Appearance.auto,
+      );
       o.opacity = read('opacity', 100, 0, 100);
       o.padding = read('padding', 2, 0, 8);
       o.unit = read('unit', 54, 34, 90);
@@ -47,6 +58,9 @@ class Options {
     target.parent.createSync(recursive: true);
     target.writeAsStringSync(
       jsonEncode({
+        'strength': strength,
+        'popups': popups,
+        'theme': appearance.name,
         'opacity': opacity,
         'padding': padding,
         'unit': unit,
