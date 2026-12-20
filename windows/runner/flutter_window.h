@@ -47,6 +47,18 @@ class FlutterWindow : public Win32Window {
   void StopPulse();
   std::vector<int32_t> held_;
   bool SetHeld(const std::vector<int32_t>& keys);
+  struct PopupBubble {
+    RECT rect;
+    COLORREF bg;
+    COLORREF fg;
+    int radius;
+    int font_px;
+    std::wstring label;
+  };
+  HWND popup_hwnd_ = nullptr;
+  std::vector<PopupBubble> popups_;
+  void UpdatePopups(std::vector<PopupBubble> bubbles);
+  static LRESULT CALLBACK PopupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

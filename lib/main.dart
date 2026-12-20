@@ -128,6 +128,7 @@ class _BoardState extends State<Board> {
     ...pointers.values.where(modifiers.contains),
   };
   List<int>? previous;
+  String? lastPopups;
   @override
   void initState() {
     super.initState();
@@ -452,10 +453,37 @@ class _BoardState extends State<Board> {
         }
       });
     }
+    final nativePopups = !controls && o.opacity < 100;
+    final popupPayload = nativePopups
+        ? [
+            for (final bubble in previews.values)
+              [
+                (bubble.rect.left * ratio).round(),
+                (bubble.rect.top * ratio).round(),
+                (bubble.rect.right * ratio).round(),
+                (bubble.rect.bottom * ratio).round(),
+                bubble.color.toARGB32(),
+                base.toARGB32(),
+                (16 * ratio).round(),
+                (31 * ratio).round(),
+                bubble.label,
+              ],
+          ]
+        : const <List<Object>>[];
+    final popupKey = popupPayload.isEmpty ? '' : popupPayload.toString();
+    if (lastPopups != popupKey) {
+      lastPopups = popupKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && lastPopups == popupKey) {
+          bridge.invokeMethod('popups', popupPayload);
+        }
+      });
+    }
     final regions = [
       if (controls) card,
       if (visible) ...rects,
-      for (final bubble in previews.values) bubble.rect,
+      if (!nativePopups)
+        for (final bubble in previews.values) bubble.rect,
     ];
     final frame = [
       // Windows skips hit testing for layered windows at alpha zero.
@@ -592,8 +620,9 @@ class _BoardState extends State<Board> {
                     ],
                   ),
                 ),
-            for (final bubble in previews.values)
-              Positioned.fromRect(
+            if (!nativePopups)
+              for (final bubble in previews.values)
+                Positioned.fromRect(
                 rect: bubble.rect,
                 child: IgnorePointer(
                   child: Material(

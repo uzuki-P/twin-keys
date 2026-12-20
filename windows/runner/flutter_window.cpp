@@ -214,6 +214,33 @@ void PlayClick(int volume, int profile, int variation) {
   static ClickPlayer player;
   player.Play(volume, profile, variation);
 }
+
+std::wstring Utf16FromUtf8(const std::string& s) {
+  if (s.empty()) return {};
+  const int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
+  if (len <= 1) return {};
+  std::wstring out(static_cast<size_t>(len - 1), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), len);
+  return out;
+}
+
+COLORREF ArgbToColorRef(int64_t argb) {
+  return RGB((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF);
+}
+
+int EncodableToInt(const flutter::EncodableValue& value) {
+  if (const auto* i32 = std::get_if<int32_t>(&value)) return *i32;
+  if (const auto* i64 = std::get_if<int64_t>(&value)) {
+    return static_cast<int>(*i64);
+  }
+  return 0;
+}
+
+int64_t EncodableToInt64(const flutter::EncodableValue& value) {
+  if (const auto* i64 = std::get_if<int64_t>(&value)) return *i64;
+  if (const auto* i32 = std::get_if<int32_t>(&value)) return *i32;
+  return 0;
+}
 }
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project, FlutterWindow* owner, bool hidden)
@@ -294,6 +321,33 @@ bool FlutterWindow::OnCreate() {
 #else
       result->Success(Value(std::string()));
 #endif
+      return;
+    } else if (name == "popups") {
+      std::vector<PopupBubble> bubbles;
+      if (const auto* list =
+              std::get_if<flutter::EncodableList>(call.arguments())) {
+        for (const auto& entry : *list) {
+          const auto* item = std::get_if<flutter::EncodableList>(&entry);
+          if (!item || item->size() < 9) continue;
+          const auto* label = std::get_if<std::string>(&(*item)[8]);
+          if (!label) continue;
+          PopupBubble b{};
+          b.rect = {
+              EncodableToInt((*item)[0]),
+              EncodableToInt((*item)[1]),
+              EncodableToInt((*item)[2]),
+              EncodableToInt((*item)[3]),
+          };
+          b.bg = ArgbToColorRef(EncodableToInt64((*item)[4]));
+          b.fg = ArgbToColorRef(EncodableToInt64((*item)[5]));
+          b.radius = EncodableToInt((*item)[6]);
+          b.font_px = EncodableToInt((*item)[7]);
+          b.label = Utf16FromUtf8(*label);
+          bubbles.push_back(std::move(b));
+        }
+      }
+      UpdatePopups(std::move(bubbles));
+      result->Success();
       return;
     } else if (name == "preview" && !owner_) {
       const auto* options = std::get_if<std::string>(call.arguments());
@@ -450,6 +504,7 @@ void FlutterWindow::Toggle() {
     channel_->InvokeMethod("settings", nullptr);
     Show();
   } else if (IsWindowVisible(GetHandle())) {
+    UpdatePopups({});
     channel_->InvokeMethod("cancel", nullptr);
     ShowWindow(GetHandle(), SW_HIDE);
   } else {
@@ -457,9 +512,92 @@ void FlutterWindow::Toggle() {
   }
 }
 
+LRESULT CALLBACK FlutterWindow::PopupWndProc(HWND hwnd, UINT msg, WPARAM wp,
+                                             LPARAM lp) {
+  if (msg == WM_NCCREATE) {
+    auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA,
+                      reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+    return TRUE;
+  }
+  auto* self = reinterpret_cast<FlutterWindow*>(
+      GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (msg == WM_PAINT && self) {
+    PAINTSTRUCT ps{};
+    HDC hdc = BeginPaint(hwnd, &ps);
+    SetBkMode(hdc, TRANSPARENT);
+    for (const auto& b : self->popups_) {
+      HBRUSH brush = CreateSolidBrush(b.bg);
+      FillRect(hdc, &b.rect, brush);
+      DeleteObject(brush);
+      HFONT font = CreateFontW(
+          -b.font_px, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+          DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+      HGDIOBJ old_font = SelectObject(hdc, font);
+      SetTextColor(hdc, b.fg);
+      RECT rc = b.rect;
+      DrawTextW(hdc, b.label.c_str(), -1, &rc,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+      SelectObject(hdc, old_font);
+      DeleteObject(font);
+    }
+    EndPaint(hwnd, &ps);
+    return 0;
+  }
+  return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void FlutterWindow::UpdatePopups(std::vector<PopupBubble> bubbles) {
+  popups_ = std::move(bubbles);
+  HWND parent = GetHandle();
+  if (popups_.empty() || !parent || !IsWindowVisible(parent)) {
+    if (popup_hwnd_) ShowWindow(popup_hwnd_, SW_HIDE);
+    return;
+  }
+  if (!popup_hwnd_) {
+    static bool registered = false;
+    HINSTANCE instance = GetModuleHandle(nullptr);
+    if (!registered) {
+      WNDCLASSW wc{};
+      wc.lpfnWndProc = PopupWndProc;
+      wc.hInstance = instance;
+      wc.lpszClassName = L"TwinKeysPopup";
+      RegisterClassW(&wc);
+      registered = true;
+    }
+    popup_hwnd_ = CreateWindowExW(
+        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE |
+            WS_EX_TOOLWINDOW,
+        L"TwinKeysPopup", L"", WS_POPUP, 0, 0, 1, 1, parent, nullptr, instance,
+        this);
+    if (!popup_hwnd_) return;
+    SetLayeredWindowAttributes(popup_hwnd_, 0, 255, LWA_ALPHA);
+  }
+  RECT wr{};
+  GetWindowRect(parent, &wr);
+  HRGN region = CreateRectRgn(0, 0, 0, 0);
+  for (const auto& b : popups_) {
+    const int d = b.radius * 2;
+    HRGN rgn = CreateRoundRectRgn(b.rect.left, b.rect.top, b.rect.right + 1,
+                                  b.rect.bottom + 1, d, d);
+    CombineRgn(region, region, rgn, RGN_OR);
+    DeleteObject(rgn);
+  }
+  if (!SetWindowRgn(popup_hwnd_, region, TRUE)) DeleteObject(region);
+  SetWindowPos(popup_hwnd_, HWND_TOPMOST, wr.left, wr.top, wr.right - wr.left,
+               wr.bottom - wr.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  InvalidateRect(popup_hwnd_, nullptr, FALSE);
+  UpdateWindow(popup_hwnd_);
+}
+
 void FlutterWindow::OnDestroy() {
   SetHeld({});
   StopPulse();
+  if (popup_hwnd_) {
+    DestroyWindow(popup_hwnd_);
+    popup_hwnd_ = nullptr;
+  }
   if (preview_) {
     preview_->Destroy();
     preview_.reset();

@@ -7,6 +7,7 @@ import 'package:twin_keys/options.dart';
 
 void main() {
   final previews = <String?>[];
+  final popupEvents = <List<Object?>>[];
   final frames = <List<int>>[];
   final holds = <List<int>>[];
   final sent = <List<int>>[];
@@ -29,6 +30,7 @@ void main() {
     rawSent.clear();
     frames.clear();
     previews.clear();
+    popupEvents.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(bridge, (call) async {
           if (call.method == 'version') return '0.1.29+29';
@@ -48,6 +50,9 @@ void main() {
           }
           if (call.method == 'preview') {
             previews.add(call.arguments as String?);
+          }
+          if (call.method == 'popups') {
+            popupEvents.add(List<Object?>.from(call.arguments as List));
           }
           if (call.method == 'frame') {
             frames.add(List<int>.from(call.arguments));
@@ -958,5 +963,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Key size'), findsOneWidget);
     expect(find.text('Key height'), findsNothing);
+  });
+
+  testWidgets('Low opacity sends key popups to 100% opaque native overlay', (
+    tester,
+  ) async {
+    final o = Options()..opacity = 25;
+    await tester.pumpWidget(TwinKeys(options: o));
+    final gesture = await tester.startGesture(tester.getCenter(find.text('a')));
+    await tester.pump();
+    expect(popupEvents, isNotEmpty);
+    final active = popupEvents.last;
+    expect(active, hasLength(1));
+    final bubble = active.first as List;
+    expect(bubble[8], 'a');
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(popupEvents.last, isEmpty);
   });
 }
