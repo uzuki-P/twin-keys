@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <algorithm>
+#include <cstdint>
 #include <commdlg.h>
 #include "utils.h"
 #include <xinput.h>
@@ -86,7 +87,7 @@ void PlayClick(int volume, int profile, int variation) {
   static int cached_volume = -1;
   static int cached_profile = -1;
   static int cached_variation = 1000;
-  profile = std::clamp(profile, 0, 5);
+  profile = std::clamp(profile, 0, 10);
   variation = std::clamp(variation, -4, 4);
   if (cached_volume != volume || cached_profile != profile ||
       cached_variation != variation) {
@@ -94,14 +95,24 @@ void PlayClick(int volume, int profile, int variation) {
     auto resource = FindResource(module, MAKEINTRESOURCE(102 + profile), L"WAVE");
     auto bytes = SizeofResource(module, resource);
     auto wav = static_cast<const char*>(LockResource(LoadResource(module, resource)));
-    // tap.wav is mono 16-bit PCM with a standard 44-byte header.
+    // Embedded WAV resources are mono 16-bit PCM with a standard 44-byte header.
     if (!wav || bytes < 44 || memcmp(wav + 36, "data", 4)) return;
     PlaySound(nullptr, nullptr, 0);
     audio.assign(wav, wav + bytes);
+    uint32_t sample_rate = 44100;
+    uint16_t block_align = 2;
+    memcpy(&sample_rate, wav + 24, 4);
+    memcpy(&block_align, wav + 32, 2);
+    const uint32_t varied_rate = static_cast<uint32_t>(
+        std::clamp<int64_t>(static_cast<int64_t>(sample_rate) + variation * 180,
+                            8000, 96000));
+    const uint32_t varied_byte_rate = varied_rate * block_align;
+    memcpy(audio.data() + 24, &varied_rate, 4);
+    memcpy(audio.data() + 28, &varied_byte_rate, 4);
+    const int varied_volume = std::clamp(volume + variation, 0, 100);
     for (size_t pos = 44; pos + 1 < bytes; pos += 2) {
       int16_t sample;
       memcpy(&sample, wav + pos, 2);
-      const int varied_volume = std::clamp(volume + variation, 0, 100);
       sample = static_cast<int16_t>(sample * varied_volume / 100);
       memcpy(audio.data() + pos, &sample, 2);
     }

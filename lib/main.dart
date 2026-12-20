@@ -552,23 +552,9 @@ class _BoardState extends State<Board> {
       ),
       foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
-        border: Border(
-          top: BorderSide(
-            color: style.outerHighlight.withValues(alpha: .55),
-            width: 1.5,
-          ),
-          left: BorderSide(
-            color: style.outerHighlight.withValues(alpha: .22),
-            width: 1,
-          ),
-          right: BorderSide(
-            color: Colors.black.withValues(alpha: .35),
-            width: 1,
-          ),
-          bottom: BorderSide(
-            color: Colors.black.withValues(alpha: .5),
-            width: 2,
-          ),
+        border: Border.all(
+          color: style.outerHighlight.withValues(alpha: .32),
+          width: 1,
         ),
       ),
       padding: const EdgeInsets.fromLTRB(3.5, 0, 3.5, 3.5),
@@ -1127,9 +1113,10 @@ class _BoardState extends State<Board> {
                                   profile.name.substring(1),
                             ),
                             selected: o.soundProfile == profile,
-                            onSelected: (_) => setState(
-                              () => o.soundProfile = profile,
-                            ),
+                            onSelected: (_) {
+                              setState(() => o.soundProfile = profile);
+                              emit([], soundOnly: true);
+                            },
                           ),
                       ],
                     ),

@@ -8,7 +8,19 @@ enum Appearance { auto, light, dark }
 
 enum KeyboardTheme { neon, pastel, retro, monochrome, gaming }
 
-enum SoundProfile { classic, thock, creamy, clacky, soft, pop }
+enum SoundProfile {
+  classic,
+  thock,
+  creamy,
+  clacky,
+  soft,
+  pop,
+  neon,
+  pastel,
+  retro,
+  monochrome,
+  gaming,
+}
 
 enum HotkeyModifier {
   ctrl('Ctrl', 2),

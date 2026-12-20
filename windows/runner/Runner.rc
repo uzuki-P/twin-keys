@@ -125,3 +125,8 @@ END
 105 WAVE "resources\\clacky.wav"
 106 WAVE "resources\\soft.wav"
 107 WAVE "resources\\pop.wav"
+108 WAVE "resources\\neon.wav"
+109 WAVE "resources\\pastel.wav"
+110 WAVE "resources\\retro.wav"
+111 WAVE "resources\\monochrome.wav"
+112 WAVE "resources\\gaming.wav"

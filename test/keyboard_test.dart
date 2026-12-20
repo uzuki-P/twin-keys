@@ -1,6 +1,7 @@
 import 'package:twin_keys/custom_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twin_keys/keycap_3d.dart';
 import 'package:twin_keys/main.dart';
 import 'package:twin_keys/options.dart';
 
@@ -9,6 +10,7 @@ void main() {
   final frames = <List<int>>[];
   final holds = <List<int>>[];
   final sent = <List<int>>[];
+  final rawSent = <List<int>>[];
   final shortcuts = <List<int>>[];
   bool allowShortcut = true;
   bool allowPress = true;
@@ -24,6 +26,7 @@ void main() {
     allowPress = true;
     holds.clear();
     sent.clear();
+    rawSent.clear();
     frames.clear();
     previews.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -50,7 +53,12 @@ void main() {
           }
           if (call.method == 'hold') holds.add(List<int>.from(call.arguments));
           if (call.method == 'press') {
-            sent.add(List<int>.from(call.arguments));
+            final args = List<int>.from(call.arguments);
+            expect(args.length, greaterThanOrEqualTo(4));
+            expect(args[2], inInclusiveRange(0, SoundProfile.values.length - 1));
+            expect(args[3], inInclusiveRange(-4, 4));
+            rawSent.add(args);
+            sent.add([args[0], args[1], ...args.sublist(4)]);
             return allowPress;
           }
           return true;
@@ -97,11 +105,12 @@ void main() {
     expect(tester.getCenter(right), fixed);
     await pointer.cancel();
     Size size(Finder child) => tester.getSize(
-      find.ancestor(of: child, matching: find.byType(AnimatedContainer)).first,
+      find.ancestor(of: child, matching: find.byType(Keycap3D)).first,
     );
     expect(size(left), size(find.byIcon(Icons.space_bar_rounded).first));
     await tester.tap(find.byTooltip('Settings').last);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Opacity'), 100);
     expect(find.text('Opacity'), findsOneWidget);
   });
 
@@ -167,6 +176,7 @@ void main() {
       await tester.tap(find.byTooltip('Settings').first);
       await tester.pumpAndSettle();
       expect(frames.last.first, 255);
+      await tester.scrollUntilVisible(find.text('0%'), 100);
       expect(find.text('0%'), findsOneWidget);
       expect(Options.load(previews.last).opacity, 0);
       await tester.tap(find.text('Done'));
@@ -307,7 +317,7 @@ void main() {
     double width(Finder label) => tester
         .getSize(
           find
-              .ancestor(of: label, matching: find.byType(AnimatedContainer))
+              .ancestor(of: label, matching: find.byType(Keycap3D))
               .first,
         )
         .width;
@@ -381,10 +391,14 @@ void main() {
       await tester.tap(find.byTooltip('Settings').first);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Volume'), 90);
+      await tester.pumpAndSettle();
       final row = find
           .ancestor(of: find.text('Volume'), matching: find.byType(Row))
           .first;
-      await tester.tap(find.descendant(of: row, matching: find.byType(Slider)));
+      final slider = find.descendant(of: row, matching: find.byType(Slider));
+      await tester.ensureVisible(slider);
+      await tester.pumpAndSettle();
+      await tester.tap(slider);
       await tester.pumpAndSettle();
       expect(sent.last, [50, 0]);
       await tester.tap(find.text('p'));
@@ -743,7 +757,7 @@ void main() {
             find
                 .ancestor(
                   of: find.text(t),
-                  matching: find.byType(AnimatedContainer),
+                  matching: find.byType(Keycap3D),
                 )
                 .first,
           )
@@ -751,4 +765,34 @@ void main() {
       expect(width('Tab'), greaterThan(width('w') * 1.4));
     },
   );
+
+  testWidgets('Themed sound profiles persist and play a preview on selection', (
+    tester,
+  ) async {
+    final o = Options()
+      ..sound = true
+      ..volume = 72
+      ..vibration = true;
+    await tester.pumpWidget(TwinKeys(options: o));
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Sound profile'), 120);
+    await tester.pumpAndSettle();
+    final gamingChip = find.widgetWithText(ChoiceChip, 'Gaming').last;
+    await tester.scrollUntilVisible(gamingChip, 120);
+    await tester.ensureVisible(gamingChip);
+    await tester.pumpAndSettle();
+    for (final name in ['Neon', 'Pastel', 'Retro', 'Monochrome', 'Gaming']) {
+      expect(find.text(name), findsWidgets);
+    }
+    await tester.tap(gamingChip);
+    await tester.pumpAndSettle();
+    expect(o.soundProfile, SoundProfile.gaming);
+    expect(rawSent.last[0], 72);
+    expect(rawSent.last[1], 0);
+    expect(rawSent.last[2], SoundProfile.gaming.index);
+    expect(rawSent.last[3], inInclusiveRange(-4, 4));
+    expect(rawSent.last.length, 4);
+    expect(Options.load(o.snapshot()).soundProfile, SoundProfile.gaming);
+  });
 }
