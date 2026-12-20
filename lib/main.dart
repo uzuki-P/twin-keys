@@ -120,11 +120,11 @@ class _BoardState extends State<Board> {
     super.dispose();
   }
 
-  Future<void> emit(List<int> chord) async {
+  Future<void> emit(List<int> chord, {bool vibrationOnly = false}) async {
     final ok = await bridge.invokeMethod<bool>(
       'press',
       Int32List.fromList([
-        o.sound ? 1 : 0,
+        o.sound && !vibrationOnly ? 1 : 0,
         o.vibration ? o.strength.round() : 0,
         ...chord,
       ]),
@@ -403,7 +403,7 @@ class _BoardState extends State<Board> {
               ],
             ),
           ),
-          for (final row in rows[i])
+          for (final row in panelRows(i, o.uniform))
             SizedBox(
               height: unit,
               child: Row(
@@ -414,8 +414,11 @@ class _BoardState extends State<Board> {
                   for (final key in row.split(' '))
                     if (o.uniform ||
                         '←↑↓→'.contains(key) ||
-                        i == 1 && key == 'Shift')
-                      SizedBox(width: unit, child: cap(key, accent, unit))
+                        i == 1 && (key == 'Shift' || key == 'Ctrl'))
+                      SizedBox(
+                        width: !o.uniform && key == 'Shift' ? unit * 2 : unit,
+                        child: cap(key, accent, unit),
+                      )
                     else
                       Expanded(
                         flex: (units(key) * 2).round(),
@@ -711,7 +714,7 @@ class _BoardState extends State<Board> {
                 toggle('Key sound', o.sound, (v) => o.sound = v),
                 toggle('Controller vibration', o.vibration, (v) {
                   o.vibration = v;
-                  if (v) emit([]);
+                  if (v) emit([], vibrationOnly: true);
                 }),
                 if (o.vibration)
                   slider(
@@ -721,7 +724,7 @@ class _BoardState extends State<Board> {
                     100,
                     '%',
                     (v) => o.strength = v,
-                    onEnd: () => emit([]),
+                    onEnd: () => emit([], vibrationOnly: true),
                   ),
                 const Divider(),
                 Row(

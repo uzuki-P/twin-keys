@@ -258,4 +258,46 @@ void main() {
       }
     },
   );
+
+  testWidgets('Wide Shift preserves letter proportions beside the arrows', (
+    tester,
+  ) async {
+    await tester.pumpWidget(TwinKeys(options: Options()));
+    double width(Finder label) => tester
+        .getSize(
+          find
+              .ancestor(of: label, matching: find.byType(AnimatedContainer))
+              .first,
+        )
+        .width;
+    expect(
+      width(find.text('Shift').last),
+      closeTo(width(find.text('Shift').first), .1),
+    );
+    expect(
+      width(find.text('n')),
+      lessThanOrEqualTo(1.2 * width(find.text('y')) + .1),
+    );
+    expect(width(find.text('/')), closeTo(width(find.text('n')), .1));
+  });
+  testWidgets('Vibration samples stay silent while regular keys still click', (
+    tester,
+  ) async {
+    final options = Options()..sound = true;
+    await tester.pumpWidget(TwinKeys(options: options));
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Controller vibration'), 120);
+    await tester.tap(find.text('Controller vibration'));
+    await tester.pumpAndSettle();
+    expect(sent.last, [0, 35]);
+    await tester.scrollUntilVisible(find.text('Strength'), 70);
+    await tester.tap(find.byType(Slider).last);
+    await tester.pumpAndSettle();
+    expect(sent.length, 2);
+    expect(sent.last, [0, options.strength.round()]);
+    await tester.tap(find.text('a'));
+    expect(sent.last, [1, options.strength.round(), 65]);
+    await tester.pumpAndSettle();
+  });
 }
