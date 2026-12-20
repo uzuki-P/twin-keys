@@ -650,6 +650,7 @@ class _BoardState extends State<Board> {
             ),
             Expanded(
               child: ListView(
+                key: const ValueKey('shortcut-picker'),
                 padding: const EdgeInsets.only(top: 8),
                 children: [
                   SegmentedButton<HotkeyModifier>(

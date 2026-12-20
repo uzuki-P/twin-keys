@@ -422,4 +422,26 @@ void main() {
       expect(Options.load(o.snapshot()).shortcutLabel, 'Ctrl + Alt + Win + K');
     },
   );
+
+  testWidgets(
+    'Opening from scrolled settings reveals all modifiers immediately',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 752);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final o = Options();
+      await tester.pumpWidget(TwinKeys(options: o));
+      await tester.tap(find.byTooltip('Settings').first);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -580));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(o.shortcutLabel));
+      await tester.pumpAndSettle();
+      final picker = find.byType(SegmentedButton<HotkeyModifier>);
+      expect(
+        tester.getTopLeft(picker).dy,
+        greaterThanOrEqualTo(tester.getTopLeft(find.byType(ListView)).dy),
+      );
+    },
+  );
 }
