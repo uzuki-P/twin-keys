@@ -780,7 +780,7 @@ void main() {
     },
   );
 
-  testWidgets('Themed sound profiles persist and play a preview on selection', (
+  testWidgets('Sound profiles show characteristics, persist, and preview', (
     tester,
   ) async {
     final o = Options()
@@ -792,22 +792,26 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Sound profile'), 120);
     await tester.pumpAndSettle();
-    final gamingChip = find.widgetWithText(ChoiceChip, 'Gaming').last;
-    await tester.scrollUntilVisible(gamingChip, 120);
-    await tester.ensureVisible(gamingChip);
+    final reaperChip = find.widgetWithText(ChoiceChip, 'Leobog Reaper').last;
+    await tester.scrollUntilVisible(reaperChip, 120);
+    await tester.ensureVisible(reaperChip);
     await tester.pumpAndSettle();
-    for (final name in ['Neon', 'Pastel', 'Retro', 'Monochrome', 'Gaming']) {
+    for (final name in ['Holy Panda', 'Ink Black', 'Alpaca', 'Leobog Reaper']) {
       expect(find.text(name), findsWidgets);
     }
-    await tester.tap(gamingChip);
+    await tester.tap(reaperChip);
     await tester.pumpAndSettle();
-    expect(o.soundProfile, SoundProfile.gaming);
+    expect(o.soundProfile, SoundProfile.reaper);
+    expect(
+      find.text('Leobog Reaper: Deep modern marbly thock'),
+      findsOneWidget,
+    );
     expect(rawSent.last[0], 72);
     expect(rawSent.last[1], 0);
-    expect(rawSent.last[2], SoundProfile.gaming.index);
+    expect(rawSent.last[2], SoundProfile.reaper.index);
     expect(rawSent.last[3], inInclusiveRange(-4, 4));
     expect(rawSent.last.length, 4);
-    expect(Options.load(o.snapshot()).soundProfile, SoundProfile.gaming);
+    expect(Options.load(o.snapshot()).soundProfile, SoundProfile.reaper);
   });
 
   testWidgets('Maximum keyboard width constrains left and right independently', (

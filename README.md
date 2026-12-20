@@ -70,9 +70,9 @@ Choose from the default **Flat** theme (which follows Auto, Light, and Dark appe
 
 ![Twin Keys 3D keyboard themes: Neon, Pastel, Retro, Monochrome, and Gaming](docs/themes.png)
 
-When **Key sound** is enabled, choose from 11 sound profiles: **Classic**, **Thock**, **Creamy**, **Clacky**, **Soft**, **Pop**, **Neon**, **Pastel**, **Retro**, **Monochrome**, and **Gaming**. Selecting a profile plays an immediate preview, and each key press applies subtle pitch and volume variation so repeated typing stays natural.
+When **Key sound** is enabled, choose from 12 smooth mechanical switch profiles (each with its sound characteristic shown in Settings): **Classic**, **Holy Panda**, **Ink Black**, **Alpaca**, **NK Cream**, **Topre**, **Leobog Reaper**, **Creamy**, **Cream Travel**, **Oreo**, **Pop**, and **Soft**. Selecting a profile plays an immediate preview, and the Windows audio engine mixes up to 8 overlapping voices with subtle per-press pitch and volume variation so fast typing never cuts off.
 
-![Dark mode Settings scrolled to Sound profile showing all 11 selectable mechanical switch profiles and volume control](docs/settings-sound.png)
+![Dark mode Settings scrolled to Sound profile showing all 12 selectable mechanical switch profiles, sound characteristic caption, and volume control](docs/settings-sound.png)
 
 ## Settings
 
@@ -85,7 +85,7 @@ When **Key sound** is enabled, choose from 11 sound profiles: **Classic**, **Tho
 | Key size and padding | Scale the whole keyboard and adjust spacing between keys. Use **Layouts** for individual widths. |
 | Maximum keyboard width | Cap the **Left** and **Right** keyboards independently (**Auto**, or **360** to **600 px**). |
 | Hold delay and repeat | Set how long to hold a key before it repeats and the time between repeats. |
-| Feedback | Pick from 11 key sound profiles, adjust key sound volume, and set vibration strength independently. Vibration uses the first XInput controller. |
+| Feedback | Pick from 12 key sound profiles (with sound characteristics), adjust key sound volume, and set vibration strength independently. Vibration uses the first XInput controller. |
 | Show or hide | Choose a letter and two to four modifiers from Ctrl, Alt, Shift and Win, or disable the shortcut. If another app takes the shortcut, close it and choose **Retry**. |
 | Startup | Enable **Start with Windows** to launch at sign-in. Enable **Start minimized to tray** to keep the keyboard hidden until you need it. |
 
@@ -117,4 +117,4 @@ To publish a release, update the version in [pubspec.yaml](pubspec.yaml), commit
 
 [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
 
-Mechanical switch sound samples (Thock, Creamy, Clacky, Soft, Pop, Neon, Pastel, Retro, Monochrome, and Gaming) are adapted from [Klicky](https://github.com/Muneer320/klicky) (MIT License).
+Mechanical switch sound samples are adapted from [thock-soundpacks](https://github.com/kamillobinski/thock-soundpacks), [MechSim](https://github.com/cjlangan/MechSim), and [Klicky](https://github.com/Muneer320/klicky) (all MIT License).

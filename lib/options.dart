@@ -9,17 +9,22 @@ enum Appearance { auto, light, dark }
 enum KeyboardTheme { flat, neon, pastel, retro, monochrome, gaming }
 
 enum SoundProfile {
-  classic,
-  thock,
-  creamy,
-  clacky,
-  soft,
-  pop,
-  neon,
-  pastel,
-  retro,
-  monochrome,
-  gaming,
+  classic('Classic', 'Crisp minimal tap'),
+  holyPanda('Holy Panda', 'Deep tactile thock'),
+  inkBlack('Ink Black', 'Deep muted bassy linear'),
+  alpaca('Alpaca', 'Silky marbly linear'),
+  nkCream('NK Cream', 'Smooth POM creamy thock'),
+  topre('Topre', 'Cushioned electro-capacitive thock'),
+  reaper('Leobog Reaper', 'Deep modern marbly thock'),
+  creamy('Creamy', 'Warm modded creamy board'),
+  creamTravel('Cream Travel', 'Rounded warm creamy press'),
+  oreo('Oreo', 'Punchy mid-low thock'),
+  pop('Pop', 'Poppy tactile snap'),
+  soft('Soft', 'Light dampened PBT linear');
+
+  const SoundProfile(this.label, this.characteristic);
+  final String label;
+  final String characteristic;
 }
 
 enum HotkeyModifier {
@@ -143,9 +148,18 @@ class Options {
         }
       }
       o.sound = m['sound'] == true;
+      const legacySounds = {
+        'thock': SoundProfile.oreo,
+        'pastel': SoundProfile.alpaca,
+        'neon': SoundProfile.reaper,
+        'monochrome': SoundProfile.inkBlack,
+        'retro': SoundProfile.topre,
+        'gaming': SoundProfile.holyPanda,
+        'clacky': SoundProfile.pop,
+      };
       o.soundProfile = SoundProfile.values.firstWhere(
         (profile) => profile.name == m['soundProfile'],
-        orElse: () => SoundProfile.classic,
+        orElse: () => legacySounds[m['soundProfile']] ?? SoundProfile.classic,
       );
       o.vibration = m['vibration'] == true;
       for (int i = 0; i < 2; i++) {

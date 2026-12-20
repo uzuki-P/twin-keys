@@ -82,46 +82,137 @@ bool StartupBlocked() {
          bytes >= sizeof(DWORD) && (approval[0] == 3 || approval[0] == 7);
 }
 
-void PlayClick(int volume, int profile, int variation) {
-  static std::vector<char> audio;
-  static int cached_volume = -1;
-  static int cached_profile = -1;
-  static int cached_variation = 1000;
-  profile = std::clamp(profile, 0, 10);
-  variation = std::clamp(variation, -4, 4);
-  if (cached_volume != volume || cached_profile != profile ||
-      cached_variation != variation) {
-    auto module = GetModuleHandle(nullptr);
-    auto resource = FindResource(module, MAKEINTRESOURCE(102 + profile), L"WAVE");
-    auto bytes = SizeofResource(module, resource);
-    auto wav = static_cast<const char*>(LockResource(LoadResource(module, resource)));
-    // Embedded WAV resources are mono 16-bit PCM with a standard 44-byte header.
-    if (!wav || bytes < 44 || memcmp(wav + 36, "data", 4)) return;
-    PlaySound(nullptr, nullptr, 0);
-    audio.assign(wav, wav + bytes);
-    uint32_t sample_rate = 44100;
-    uint16_t block_align = 2;
-    memcpy(&sample_rate, wav + 24, 4);
-    memcpy(&block_align, wav + 32, 2);
-    const uint32_t varied_rate = static_cast<uint32_t>(
-        std::clamp<int64_t>(static_cast<int64_t>(sample_rate) + variation * 180,
-                            8000, 96000));
-    const uint32_t varied_byte_rate = varied_rate * block_align;
-    memcpy(audio.data() + 24, &varied_rate, 4);
-    memcpy(audio.data() + 28, &varied_byte_rate, 4);
-    const int varied_volume = std::clamp(volume + variation, 0, 100);
-    for (size_t pos = 44; pos + 1 < bytes; pos += 2) {
-      int16_t sample;
-      memcpy(&sample, wav + pos, 2);
-      sample = static_cast<int16_t>(sample * varied_volume / 100);
-      memcpy(audio.data() + pos, &sample, 2);
+struct ClickPlayer {
+  static constexpr int kProfiles = 12;
+  static constexpr int kVoices = 8;
+
+  struct Voice {
+    HWAVEOUT out = nullptr;
+    WAVEHDR hdr{};
+    std::vector<int16_t> pcm;
+    bool prepared = false;
+  };
+
+  std::vector<int16_t> clips[kProfiles];
+  Voice voices[kVoices];
+  int next_voice = 0;
+
+  ~ClickPlayer() {
+    for (auto& v : voices) {
+      if (v.out) {
+        waveOutReset(v.out);
+        if (v.prepared) {
+          waveOutUnprepareHeader(v.out, &v.hdr, sizeof(WAVEHDR));
+          v.prepared = false;
+        }
+        waveOutClose(v.out);
+        v.out = nullptr;
+      }
     }
-    cached_volume = volume;
-    cached_profile = profile;
-    cached_variation = variation;
   }
-  PlaySound(reinterpret_cast<LPCWSTR>(audio.data()), nullptr,
-            SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+
+  const std::vector<int16_t>* LoadClip(int profile) {
+    if (clips[profile].empty()) {
+      auto module = GetModuleHandle(nullptr);
+      auto resource = FindResource(module, MAKEINTRESOURCE(102 + profile), L"WAVE");
+      if (!resource) return nullptr;
+      auto bytes = SizeofResource(module, resource);
+      auto loaded = LoadResource(module, resource);
+      if (!loaded) return nullptr;
+      auto wav = static_cast<const char*>(LockResource(loaded));
+      // Embedded WAV resources are mono 16-bit 44100 Hz PCM with a 44-byte header.
+      if (!wav || bytes < 46 || memcmp(wav + 36, "data", 4)) return nullptr;
+      const size_t count = (bytes - 44) / 2;
+      clips[profile].resize(count);
+      memcpy(clips[profile].data(), wav + 44, count * 2);
+    }
+    return &clips[profile];
+  }
+
+  void Play(int volume, int profile, int variation) {
+    profile = std::clamp(profile, 0, kProfiles - 1);
+    variation = std::clamp(variation, -4, 4);
+    const auto* clip = LoadClip(profile);
+    if (!clip || clip->empty()) return;
+
+    auto& v = voices[next_voice];
+    next_voice = (next_voice + 1) % kVoices;
+
+    auto close_voice = [](Voice& voice) {
+      if (!voice.out) return;
+      waveOutReset(voice.out);
+      if (voice.prepared) {
+        waveOutUnprepareHeader(voice.out, &voice.hdr, sizeof(WAVEHDR));
+        voice.prepared = false;
+      }
+      waveOutClose(voice.out);
+      voice.out = nullptr;
+    };
+
+    auto open_voice = [](Voice& voice) -> bool {
+      if (voice.out) return true;
+      WAVEFORMATEX fmt{};
+      fmt.wFormatTag = WAVE_FORMAT_PCM;
+      fmt.nChannels = 1;
+      fmt.nSamplesPerSec = 44100;
+      fmt.wBitsPerSample = 16;
+      fmt.nBlockAlign = 2;
+      fmt.nAvgBytesPerSec = 88200;
+      if (waveOutOpen(&voice.out, WAVE_MAPPER, &fmt, 0, 0, CALLBACK_NULL) !=
+          MMSYSERR_NOERROR) {
+        voice.out = nullptr;
+        return false;
+      }
+      return true;
+    };
+
+    if (!open_voice(v)) return;
+
+    if (v.prepared) {
+      if ((v.hdr.dwFlags & WHDR_DONE) == 0) {
+        waveOutReset(v.out);
+      }
+      waveOutUnprepareHeader(v.out, &v.hdr, sizeof(WAVEHDR));
+      v.prepared = false;
+    }
+
+    // Resample for subtle pitch variation (+/-1.6%) and apply volume variation (+/-4%).
+    const double pitch = (44100.0 + variation * 180.0) / 44100.0;
+    const double gain = std::clamp(volume + variation, 0, 100) / 100.0;
+    const size_t src_len = clip->size();
+    const size_t out_len = std::max<size_t>(1, static_cast<size_t>(src_len / pitch));
+    v.pcm.resize(out_len);
+    for (size_t i = 0; i < out_len; ++i) {
+      const double pos = i * pitch;
+      const size_t idx = static_cast<size_t>(pos);
+      const double frac = pos - static_cast<double>(idx);
+      const double s0 = idx < src_len ? (*clip)[idx] : 0.0;
+      const double s1 = idx + 1 < src_len ? (*clip)[idx + 1] : 0.0;
+      const double val = (s0 + (s1 - s0) * frac) * gain;
+      v.pcm[i] = static_cast<int16_t>(std::clamp(val, -32767.0, 32767.0));
+    }
+
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      if (!open_voice(v)) return;
+      v.hdr = {};
+      v.hdr.lpData = reinterpret_cast<LPSTR>(v.pcm.data());
+      v.hdr.dwBufferLength = static_cast<DWORD>(v.pcm.size() * sizeof(int16_t));
+      if (waveOutPrepareHeader(v.out, &v.hdr, sizeof(WAVEHDR)) ==
+          MMSYSERR_NOERROR) {
+        v.prepared = true;
+        if (waveOutWrite(v.out, &v.hdr, sizeof(WAVEHDR)) == MMSYSERR_NOERROR) {
+          return;
+        }
+      }
+      // Recover from unplugged/switched audio endpoints or sleep/wake.
+      close_voice(v);
+    }
+  }
+};
+
+void PlayClick(int volume, int profile, int variation) {
+  static ClickPlayer player;
+  player.Play(volume, profile, variation);
 }
 }
 

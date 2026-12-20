@@ -1286,18 +1286,26 @@ class _BoardState extends State<Board> {
                       runSpacing: 6,
                       children: [
                         for (final profile in SoundProfile.values)
-                          ChoiceChip(
-                            label: Text(
-                              profile.name[0].toUpperCase() +
-                                  profile.name.substring(1),
+                          Tooltip(
+                            message: profile.characteristic,
+                            child: ChoiceChip(
+                              label: Text(profile.label),
+                              selected: o.soundProfile == profile,
+                              onSelected: (_) {
+                                setState(() => o.soundProfile = profile);
+                                emit([], soundOnly: true);
+                              },
                             ),
-                            selected: o.soundProfile == profile,
-                            onSelected: (_) {
-                              setState(() => o.soundProfile = profile);
-                              emit([], soundOnly: true);
-                            },
                           ),
                       ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${o.soundProfile.label}: ${o.soundProfile.characteristic}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                     slider(
                       'Volume',
