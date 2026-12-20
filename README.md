@@ -13,7 +13,7 @@ The installer link becomes available with the first GitHub release.
 1. Run `TwinKeys-Setup.exe`, then launch Twin Keys from the Start menu. The installer is unsigned.
 2. Focus a text field in another app and tap the keys. Drag the colored grip above each half to reposition it.
 3. Press **Ctrl + Alt + Shift + K** or click the tray icon to hide or show the keyboard.
-4. Open **Settings** on either half. The panels dock below the settings window so you can type while adjusting them. Select **Done** to save and restore their positions.
+4. Open **Settings** on either half. The panels dock below the settings window so you can type while adjusting them. Select **Done** to save and restore their positions. To quit, choose **Exit Twin Keys** in Settings or the tray menu.
 
 ## Make it fit your handheld
 
@@ -54,7 +54,7 @@ After closing the app, run `just build-exe` to create the Windows x64 installer 
 
 The [Windows workflow](.github/workflows/windows-exe.yml) runs analysis and tests, builds the app, and packages the installer. Pull requests and pushes to `main` skip documentation-only changes. You can also run the workflow manually. Build artifacts are retained for seven days.
 
-To publish a release, update the version in [pubspec.yaml](pubspec.yaml), commit it, and push a matching tag without the build number. For example, `0.1.17+17` uses `v0.1.17`. A successful tag build publishes `TwinKeys-Setup.exe` and `SHA256SUMS` to GitHub Releases.
+The Linux `just build-exe` helper increments the version in [pubspec.yaml](pubspec.yaml) automatically. For a Windows-only release, update it manually. Commit the resulting version and push a matching tag without the build number. For example, `0.1.17+17` uses `v0.1.17`. A successful tag build publishes `TwinKeys-Setup.exe` and `SHA256SUMS` to GitHub Releases.
 
 ## License
 
