@@ -8,6 +8,7 @@ import 'package:twin_keys/options.dart';
 void main() {
   final previews = <String?>[];
   final popupEvents = <List<Object?>>[];
+  final audioSettings = <bool>[];
   final frames = <List<int>>[];
   final holds = <List<int>>[];
   final sent = <List<int>>[];
@@ -28,6 +29,7 @@ void main() {
     holds.clear();
     sent.clear();
     rawSent.clear();
+    audioSettings.clear();
     frames.clear();
     previews.clear();
     popupEvents.clear();
@@ -53,6 +55,9 @@ void main() {
           }
           if (call.method == 'popups') {
             popupEvents.add(List<Object?>.from(call.arguments as List));
+          }
+          if (call.method == 'keepAudioActive') {
+            audioSettings.add(call.arguments as bool);
           }
           if (call.method == 'frame') {
             frames.add(List<int>.from(call.arguments));
@@ -241,6 +246,33 @@ void main() {
     await tester.tap(find.text('Z'));
     await tester.pumpAndSettle();
     expect(options.shortcut, 90);
+  });
+
+  testWidgets('Bluetooth audio stays independent of key sounds', (tester) async {
+    final options = Options.load('{}');
+    await tester.pumpWidget(TwinKeys(options: options));
+    expect(audioSettings, [false]);
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    final toggle = find.text('Keep Bluetooth audio active');
+    await tester.scrollUntilVisible(toggle, 120);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(audioSettings, [false, true]);
+    expect(options.sound, isFalse);
+    final restored = Options.load(options.snapshot());
+    expect(restored.keepAudioActive, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(TwinKeys(options: restored));
+    expect(audioSettings, [false, true, true]);
+    await tester.tap(find.byTooltip('Settings').first);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(toggle, 120);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(audioSettings.last, isFalse);
   });
 
   testWidgets('Live settings keep both halves visible with aligned arrows', (

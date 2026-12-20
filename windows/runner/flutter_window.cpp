@@ -97,18 +97,36 @@ struct ClickPlayer {
   Voice voices[kVoices];
   int next_voice = 0;
 
-  ~ClickPlayer() {
-    for (auto& v : voices) {
-      if (v.out) {
-        waveOutReset(v.out);
-        if (v.prepared) {
-          waveOutUnprepareHeader(v.out, &v.hdr, sizeof(WAVEHDR));
-          v.prepared = false;
-        }
-        waveOutClose(v.out);
-        v.out = nullptr;
-      }
+  static void CloseVoice(Voice& voice) {
+    if (!voice.out) return;
+    waveOutReset(voice.out);
+    if (voice.prepared) {
+      waveOutUnprepareHeader(voice.out, &voice.hdr, sizeof(WAVEHDR));
+      voice.prepared = false;
     }
+    waveOutClose(voice.out);
+    voice.out = nullptr;
+  }
+
+  static bool OpenVoice(Voice& voice) {
+    if (voice.out) return true;
+    WAVEFORMATEX fmt{};
+    fmt.wFormatTag = WAVE_FORMAT_PCM;
+    fmt.nChannels = 1;
+    fmt.nSamplesPerSec = 44100;
+    fmt.wBitsPerSample = 16;
+    fmt.nBlockAlign = 2;
+    fmt.nAvgBytesPerSec = 88200;
+    if (waveOutOpen(&voice.out, WAVE_MAPPER, &fmt, 0, 0, CALLBACK_NULL) !=
+        MMSYSERR_NOERROR) {
+      voice.out = nullptr;
+      return false;
+    }
+    return true;
+  }
+
+  ~ClickPlayer() {
+    for (auto& v : voices) CloseVoice(v);
   }
 
   const std::vector<int16_t>* LoadClip(int profile) {
@@ -138,35 +156,7 @@ struct ClickPlayer {
     auto& v = voices[next_voice];
     next_voice = (next_voice + 1) % kVoices;
 
-    auto close_voice = [](Voice& voice) {
-      if (!voice.out) return;
-      waveOutReset(voice.out);
-      if (voice.prepared) {
-        waveOutUnprepareHeader(voice.out, &voice.hdr, sizeof(WAVEHDR));
-        voice.prepared = false;
-      }
-      waveOutClose(voice.out);
-      voice.out = nullptr;
-    };
-
-    auto open_voice = [](Voice& voice) -> bool {
-      if (voice.out) return true;
-      WAVEFORMATEX fmt{};
-      fmt.wFormatTag = WAVE_FORMAT_PCM;
-      fmt.nChannels = 1;
-      fmt.nSamplesPerSec = 44100;
-      fmt.wBitsPerSample = 16;
-      fmt.nBlockAlign = 2;
-      fmt.nAvgBytesPerSec = 88200;
-      if (waveOutOpen(&voice.out, WAVE_MAPPER, &fmt, 0, 0, CALLBACK_NULL) !=
-          MMSYSERR_NOERROR) {
-        voice.out = nullptr;
-        return false;
-      }
-      return true;
-    };
-
-    if (!open_voice(v)) return;
+    if (!OpenVoice(v)) return;
 
     if (v.prepared) {
       if ((v.hdr.dwFlags & WHDR_DONE) == 0) {
@@ -193,7 +183,7 @@ struct ClickPlayer {
     }
 
     for (int attempt = 0; attempt < 2; ++attempt) {
-      if (!open_voice(v)) return;
+      if (!OpenVoice(v)) return;
       v.hdr = {};
       v.hdr.lpData = reinterpret_cast<LPSTR>(v.pcm.data());
       v.hdr.dwBufferLength = static_cast<DWORD>(v.pcm.size() * sizeof(int16_t));
@@ -205,10 +195,34 @@ struct ClickPlayer {
         }
       }
       // Recover from unplugged/switched audio endpoints or sleep/wake.
-      close_voice(v);
+      CloseVoice(v);
     }
   }
 };
+
+// Keep the loop separate so key presses never interrupt it.
+void SetSilentPlayback(bool active) {
+  static ClickPlayer::Voice silence;
+  if (!active) {
+    ClickPlayer::CloseVoice(silence);
+    return;
+  }
+  if (silence.out || !ClickPlayer::OpenVoice(silence)) return;
+
+  silence.pcm.assign(44100, 0);
+  auto& header = silence.hdr;
+  header = {};
+  header.lpData = reinterpret_cast<LPSTR>(silence.pcm.data());
+  header.dwBufferLength = static_cast<DWORD>(silence.pcm.size() * sizeof(int16_t));
+  header.dwFlags = WHDR_BEGINLOOP | WHDR_ENDLOOP;
+  header.dwLoops = MAXDWORD;
+  silence.prepared = waveOutPrepareHeader(silence.out, &header, sizeof(header)) ==
+                     MMSYSERR_NOERROR;
+  if (!silence.prepared ||
+      waveOutWrite(silence.out, &header, sizeof(header)) != MMSYSERR_NOERROR) {
+    ClickPlayer::CloseVoice(silence);
+  }
+}
 
 void PlayClick(int volume, int profile, int variation) {
   static ClickPlayer player;
@@ -358,6 +372,9 @@ bool FlutterWindow::OnCreate() {
       owner_->UpdatePreview();
     } else if (name == "done" && owner_) {
       owner_->channel_->InvokeMethod("done", nullptr);
+    } else if (name == "keepAudioActive" && !owner_) {
+      keep_audio_active_ = std::get<bool>(*call.arguments());
+      SetSilentPlayback(keep_audio_active_ && IsWindowVisible(hwnd));
     } else if (name == "hide") {
       (owner_ ? owner_ : this)->Toggle();
     } else if (name == "exit") {
@@ -592,6 +609,7 @@ void FlutterWindow::UpdatePopups(std::vector<PopupBubble> bubbles) {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (!owner_) SetSilentPlayback(false);
   SetHeld({});
   StopPulse();
   if (popup_hwnd_) {
@@ -648,6 +666,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       UpdatePreview();
       return 0;
     case WM_SHOWWINDOW:
+      if (!owner_) SetSilentPlayback(keep_audio_active_ && wparam != 0);
       if (!wparam) SetHeld({});
       if (!owner_ && preview_) PostMessage(hwnd, WM_APP + 3, 0, 0);
       break;

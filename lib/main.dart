@@ -155,6 +155,7 @@ class _BoardState extends State<Board> {
       editing = true;
       bridge.invokeMethod('previewReady');
     } else {
+      bridge.invokeMethod('keepAudioActive', o.keepAudioActive);
       loadVersion();
       updateStartup();
       shortcut(o.shortcut, o.hotkeyModifiers, startup: true);
@@ -1258,17 +1259,22 @@ class _BoardState extends State<Board> {
         ],
       ),
     );
-    Widget toggle(String name, bool enabled, ValueChanged<bool> change) =>
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text(name, style: const TextStyle(fontSize: 15)),
-            value: enabled,
-            onChanged: (v) => setState(() => change(v)),
-          ),
-        );
+    Widget toggle(
+      String name,
+      bool enabled,
+      ValueChanged<bool> change, {
+      String? description,
+    }) => ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        title: Text(name, style: const TextStyle(fontSize: 15)),
+        subtitle: description == null ? null : Text(description),
+        value: enabled,
+        onChanged: (v) => setState(() => change(v)),
+      ),
+    );
     if (layouts.open) return layoutEditor(context);
     if (choosingShortcut) {
       return Padding(
@@ -1882,6 +1888,16 @@ class _BoardState extends State<Board> {
                           ],
                         ),
                       ),
+                    toggle(
+                      'Keep Bluetooth audio active',
+                      o.keepAudioActive,
+                      (v) {
+                        o.keepAudioActive = v;
+                        bridge.invokeMethod('keepAudioActive', v);
+                      },
+                      description:
+                          'Plays silence while the keyboard is shown. This can reduce the delay after your PC goes quiet and keep key sounds as consistent as when music is playing.',
+                    ),
                     toggle('Controller vibration', o.vibration, (v) {
                       o.vibration = v;
                       if (v) emit([], vibrationOnly: true);

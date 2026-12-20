@@ -38,6 +38,7 @@ class FlutterWindow : public Win32Window {
   std::string preview_options_;
   bool listening_ = false;
   bool start_hidden_;
+  bool keep_audio_active_ = false;
   void FitWorkArea();
   void UpdatePreview();
   int caps_state_ = -1;

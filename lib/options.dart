@@ -60,6 +60,7 @@ class Options {
   double opacity = 100, padding = 2, unit = 54, delay = 420, interval = 65;
   double keyWidth = 0.0;
   final maxPanelWidths = [0.0, 0.0];
+  bool keepAudioActive = false;
   bool sound = false, vibration = false;
   SoundProfile soundProfile = SoundProfile.classic;
   final layouts = <KeyLayout>[];
@@ -155,6 +156,7 @@ class Options {
           }
         }
       }
+      o.keepAudioActive = m['keepAudioActive'] == true;
       o.sound = m['sound'] == true;
       const legacySounds = {
         'thock': SoundProfile.oreo,
@@ -205,6 +207,7 @@ class Options {
     for (int i = 0; i < 2; i++) 'maxWidth$i': maxPanelWidths[i],
     'layouts': layouts,
     'selectedLayout': selectedLayout,
+    'keepAudioActive': keepAudioActive,
     'sound': sound,
     'soundProfile': soundProfile.name,
     'vibration': vibration,
