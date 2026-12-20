@@ -814,15 +814,13 @@ void main() {
     expect(Options.load(o.snapshot()).soundProfile, SoundProfile.reaper);
   });
 
-  testWidgets('Maximum keyboard width constrains left and right independently', (
+  testWidgets('Keyboard width shares one 1U scale across left and right halves', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 752);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final baseline = Options();
-    await tester.pumpWidget(TwinKeys(options: baseline));
     Size keySize(String label) => tester.getSize(
       find
           .ancestor(
@@ -833,26 +831,66 @@ void main() {
           )
           .first,
     );
-    final leftBefore = keySize('a');
-    final rightBefore = keySize('j');
 
-    final widenedLeft = Options();
-    widenedLeft.maxPanelWidths[0] = 540;
+    final baseline = Options();
+    await tester.pumpWidget(TwinKeys(options: baseline));
+    final leftBefore = keySize('z');
+    final rightBefore = keySize('y');
+    expect(leftBefore.width, closeTo(rightBefore.width, .1));
+
+    final widenedLeft = Options()..maxPanelWidths[0] = 540;
     await tester.pumpWidget(TwinKeys(options: widenedLeft));
-    final leftWider = keySize('a');
-    final rightUnchanged = keySize('j');
+    final leftWider = keySize('z');
+    final rightWider = keySize('y');
     expect(leftWider.width, greaterThan(leftBefore.width + 10));
+    expect(rightWider.width, closeTo(leftWider.width, .1));
     expect(leftWider.height, closeTo(leftBefore.height, .1));
-    expect(rightUnchanged.width, closeTo(rightBefore.width, .1));
+    expect(rightWider.height, closeTo(rightBefore.height, .1));
 
-    final shrunkRight = Options();
-    shrunkRight.maxPanelWidths[1] = 360;
+    final shrunkRight = Options()..maxPanelWidths[1] = 360;
     await tester.pumpWidget(TwinKeys(options: shrunkRight));
-    final leftAfter = keySize('a');
-    final rightAfter = keySize('j');
-    expect(leftAfter.width, closeTo(leftBefore.width, .1));
-    expect(rightAfter.width, lessThan(rightBefore.width - 10));
-    expect(rightAfter.height, closeTo(rightBefore.height, .1));
+    final leftShrunk = keySize('z');
+    final rightShrunk = keySize('y');
+    expect(rightShrunk.width, lessThan(rightBefore.width - 10));
+    expect(leftShrunk.width, closeTo(rightShrunk.width, .1));
+    expect(leftShrunk.height, closeTo(leftBefore.height, .1));
+    expect(rightShrunk.height, closeTo(rightBefore.height, .1));
+
+    final equalCaps = Options()
+      ..maxPanelWidths[0] = 540
+      ..maxPanelWidths[1] = 540;
+    final custom = KeyLayout.standard('Custom 1.25U');
+    custom.widths[0][2][1] = 1.25; // A on left
+    custom.widths[1][2][1] = 1.25; // J on right
+    equalCaps.layouts.add(custom);
+    equalCaps.selectedLayout = 0;
+    await tester.pumpWidget(TwinKeys(options: equalCaps));
+    final left125 = keySize('a');
+    final right125 = keySize('j');
+    expect(left125.width, closeTo(right125.width, .1));
+
+    final compactCustom = KeyLayout.standard('Compact 1.25U');
+    for (int side = 0; side < 2; side++) {
+      for (int r = 0; r < compactCustom.panels[side].length; r++) {
+        final count = side == 0 ? 5 : 6;
+        compactCustom.panels[side][r] = compactCustom.panels[side][r]
+            .take(count)
+            .toList();
+        compactCustom.widths[side][r] = List<double?>.filled(count, 1.25);
+      }
+    }
+    expect(panelWidthUnits(0, compactCustom), closeTo(6.25, .001));
+    expect(panelWidthUnits(1, compactCustom), closeTo(7.5, .001));
+    final compactOptions = Options()
+      ..maxPanelWidths[0] = 540
+      ..maxPanelWidths[1] = 540
+      ..layouts.add(compactCustom)
+      ..selectedLayout = 0;
+    await tester.pumpWidget(TwinKeys(options: compactOptions));
+    final compactLeft = keySize('a');
+    final compactRight = keySize('j');
+    expect(compactLeft.width, closeTo(compactRight.width, .1));
+    expect(compactLeft.width, closeTo((540 - 16) / 7.5 * 1.25, .1));
   });
 
   testWidgets('Settings fine-tuning uses progressive disclosure with summary', (
@@ -875,5 +913,21 @@ void main() {
     await tester.scrollUntilVisible(find.text('Keyboard width'), 100);
     expect(find.text('Keyboard width'), findsOneWidget);
     expect(find.text('Hold delay'), findsOneWidget);
+    expect(find.text('Key size'), findsOneWidget);
+    expect(find.text('Key height'), findsNothing);
+    final width540 = find.text('540').first;
+    await tester.ensureVisible(width540);
+    await tester.pumpAndSettle();
+    await tester.tap(width540);
+    await tester.pumpAndSettle();
+    expect(find.text('Key height'), findsOneWidget);
+    expect(find.text('Key size'), findsNothing);
+    final autoChip = find.widgetWithText(ChoiceChip, 'Auto').first;
+    await tester.ensureVisible(autoChip);
+    await tester.pumpAndSettle();
+    await tester.tap(autoChip);
+    await tester.pumpAndSettle();
+    expect(find.text('Key size'), findsOneWidget);
+    expect(find.text('Key height'), findsNothing);
   });
 }

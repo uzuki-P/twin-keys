@@ -107,6 +107,7 @@ extension _LayoutControls on _BoardState {
     String key,
     Color accent,
     double unit,
+    double unitX,
     double width, {
     int rowLength = 7,
   }) {
@@ -176,7 +177,7 @@ extension _LayoutControls on _BoardState {
                       elevation: 4,
                       borderRadius: BorderRadius.circular(8),
                       child: SizedBox(
-                        width: unit * width,
+                        width: unitX * width,
                         height: unit,
                         child: Center(
                           child: FittedBox(
@@ -204,7 +205,7 @@ extension _LayoutControls on _BoardState {
               bottom: 0,
               right: side == 0 ? 0 : null,
               left: side == 1 ? 0 : null,
-              width: min(20, unit * width * .4),
+              width: min(20, unitX * width * .4),
               child: MouseRegion(
                 cursor: SystemMouseCursors.resizeLeftRight,
                 child: Listener(
@@ -225,7 +226,7 @@ extension _LayoutControls on _BoardState {
                         !layouts.selected.contains(slot)) {
                       return;
                     }
-                    final delta = (e.position.dx - layouts.startX) / unit;
+                    final delta = (e.position.dx - layouts.startX) / unitX;
                     refreshLayouts(
                       () => layouts.dragWidth(side == 0 ? delta : -delta),
                     );

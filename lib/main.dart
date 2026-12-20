@@ -346,24 +346,31 @@ class _BoardState extends State<Board> {
     };
     final screen = MediaQuery.sizeOf(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
+    final activeLayout = layouts.draft ?? o.layout;
+    final panelUnits = [
+      for (int i = 0; i < 2; i++) panelWidthUnits(i, activeLayout),
+    ];
+    final totalUnits = panelUnits[0] + panelUnits[1];
     final unit = min(
       o.unit,
-      min((screen.width - 56) / 16, (screen.height - (editing ? 284 : 74)) / 5),
+      min(
+        (screen.width - 56) / totalUnits,
+        (screen.height - (editing ? 284 : 74)) / 5,
+      ),
     ).clamp(1.0, 90.0);
-    final rawWidths = [
-      for (int i = 0; i < 2; i++)
-        o.maxPanelWidths[i] > 0
-            ? o.maxPanelWidths[i]
-            : unit * (7 + i * 2) + 16,
-    ];
-    final totalWidth = rawWidths[0] + rawWidths[1];
     final maxTotalWidth = max(240.0, screen.width - 24);
-    final widthScale = totalWidth > maxTotalWidth
-        ? maxTotalWidth / totalWidth
-        : 1.0;
-    final panelWidths = [for (final w in rawWidths) max(120.0, w * widthScale)];
-    final unitsX = [
-      for (int i = 0; i < 2; i++) (panelWidths[i] - 16) / (7 + i * 2),
+    final maxUnitX = max(1.0, (maxTotalWidth - 32) / totalUnits);
+    final widthTargets = [
+      for (int i = 0; i < 2; i++)
+        if (o.maxPanelWidths[i] > 0)
+          max(1.0, (o.maxPanelWidths[i] - 16) / panelUnits[i]),
+    ];
+    final unitX = min(
+      widthTargets.isEmpty ? unit : widthTargets.reduce(min),
+      maxUnitX,
+    );
+    final panelWidths = [
+      for (int i = 0; i < 2; i++) max(120.0, unitX * panelUnits[i] + 16),
     ];
     final area = Offset.zero & screen;
     final rects = [
@@ -452,7 +459,7 @@ class _BoardState extends State<Board> {
               for (int i = 0; i < 2; i++)
                 Positioned.fromRect(
                   rect: rects[i],
-                  child: panel(i, unit, unitsX[i], rects[i].topLeft, (target) {
+                  child: panel(i, unit, unitX, rects[i].topLeft, (target) {
                     if (editing) return;
                     final r = rects[i];
                     final dx = max(1.0, area.width - r.width - 16);
@@ -539,6 +546,7 @@ class _BoardState extends State<Board> {
                   key,
                   accent,
                   unit,
+                  unitX,
                   widths[k],
                   rowLength: row.length,
                 ),
@@ -1310,7 +1318,9 @@ class _BoardState extends State<Board> {
                   title: 'Size & Typing',
                   children: [
                     slider(
-                      'Key size',
+                      o.maxPanelWidths.any((w) => w > 0)
+                          ? 'Key height'
+                          : 'Key size',
                       o.unit,
                       34,
                       90,

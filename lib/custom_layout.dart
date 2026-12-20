@@ -214,3 +214,19 @@ List<double> rowWidths(
   }
   return widths.cast<double>();
 }
+
+double panelWidthUnits(int side, KeyLayout? layout) {
+  final standard = [for (final row in rows[side]) row.split(' ')];
+  final keys = layout?.panels[side] ?? standard;
+  var widest = 0.0;
+  for (int r = 0; r < keys.length; r++) {
+    final total = rowWidths(
+      side,
+      keys[r],
+      standard[r],
+      layout?.widths[side][r],
+    ).fold<double>(0, (a, b) => a + b);
+    if (total > widest) widest = total;
+  }
+  return widest < 1 ? 1 : widest;
+}
