@@ -11,6 +11,8 @@ final availableKeys = [
   for (int i = 1; i <= 12; i++) 'F$i',
 ];
 
+typedef KeySlot = (int, int, int);
+
 class KeyLayout {
   KeyLayout(this.name, this.panels)
     : widths = [
@@ -52,6 +54,50 @@ class KeyLayout {
       if (index != column) space -= value ?? minWidth;
     }
     return space.clamp(0.0, maxWidth);
+  }
+
+  double? widthAt(KeySlot slot) => widths[slot.$1][slot.$2][slot.$3];
+
+  double groupLimit(Set<KeySlot> selection) {
+    var maximum = maxWidth;
+    for (final (side, row) in selection.map((s) => (s.$1, s.$2)).toSet()) {
+      double available = side == 0 ? 7 : 9;
+      var count = 0;
+      for (final (k, width) in widths[side][row].indexed) {
+        if (selection.contains((side, row, k))) {
+          count++;
+        } else {
+          available -= width ?? minWidth;
+        }
+      }
+      final limit = (available * 4 / count).floor() / 4;
+      if (limit < maximum) maximum = limit;
+    }
+    return maximum;
+  }
+
+  bool canSwap(KeySlot a, KeySlot b) {
+    if (a == b ||
+        a.$3 >= panels[a.$1][a.$2].length ||
+        b.$3 >= panels[b.$1][b.$2].length) {
+      return false;
+    }
+    if (a.$1 == b.$1 && a.$2 == b.$2) return true;
+    return (widthAt(a) ?? minWidth) <= limit(b.$1, b.$2, b.$3) &&
+        (widthAt(b) ?? minWidth) <= limit(a.$1, a.$2, a.$3);
+  }
+
+  void swap(KeySlot a, KeySlot b) {
+    if (!canSwap(a, b)) return;
+    void exchange<T>(List<List<List<T>>> values) {
+      final first = values[a.$1][a.$2], second = values[b.$1][b.$2];
+      final temp = first[a.$3];
+      first[a.$3] = second[b.$3];
+      second[b.$3] = temp;
+    }
+
+    exchange(panels);
+    exchange(widths);
   }
 
   Map<String, Object> toJson() => {

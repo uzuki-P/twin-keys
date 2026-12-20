@@ -54,6 +54,101 @@ void main() {
     expect(migrated.snapshot(), isNot(contains('uniform')));
   });
 
+  test(
+    'Shared widths respect each row and impossible swaps leave the layout intact',
+    () {
+      final l = KeyLayout.standard('Demo');
+      l.widths[0][1][0] = 3;
+      expect(l.groupLimit({(0, 1, 1), (0, 1, 2), (1, 4, 1)}), .75);
+      expect(l.canSwap((0, 1, 0), (1, 1, 0)), isTrue);
+      l.widths[1][1][1] = 1;
+      expect(l.canSwap((0, 1, 0), (1, 1, 0)), isFalse);
+      l.swap((0, 1, 0), (1, 1, 0));
+      expect(l.panels[0][1].first, 'Tab');
+      expect(l.canSwap((0, 1, 0), (0, 1, 1)), isTrue);
+    },
+  );
+
+  testWidgets(
+    'Drag across panels and resize multiple keys with grip and slider',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 752);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final o = Options();
+      final events = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(bridge, (call) async {
+            if (['press', 'hold'].contains(call.method)) {
+              events.add(call.method);
+            }
+            return true;
+          });
+      await tester.pumpWidget(TwinKeys(options: o));
+      Finder key(String s) => find.byKey(ValueKey(s));
+      Future<void> tap(Finder f) async {
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byTooltip('Settings').first);
+      await tap(find.text('Layouts'));
+      await tap(find.text('New'));
+      final q = key('slot-0-1-1'), y = key('slot-1-1-0');
+      final unit = tester.getSize(q).height;
+      final space = key('slot-1-4-0');
+      await tap(space);
+      expect(tester.getSize(space).width, closeTo(3.75 * unit, .1));
+      await tester.drag(key('resize-1-4-0'), Offset(-unit * .5, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(space).width, closeTo(3.75 * unit, .1));
+      expect(find.text('Auto'), findsOneWidget);
+      await tap(key('slot-0-1-0'));
+      final grip = await tester.startGesture(
+        tester.getCenter(key('resize-0-1-0')),
+      );
+      await grip.moveBy(const Offset(25, 0));
+      await tester.pump();
+      expect(find.text('Auto'), findsNothing);
+      await grip.moveBy(const Offset(-25, 0));
+      await grip.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Auto'), findsOneWidget);
+      await tap(q);
+      await tester.drag(key('resize-0-1-1'), Offset(unit * .5, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(q).width, closeTo(1.5 * unit, .1));
+      await tester.drag(q, tester.getCenter(y) - tester.getCenter(q));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: y, matching: find.text('q')), findsOneWidget);
+      expect(tester.getSize(y).width, closeTo(1.5 * unit, .1));
+      await tap(find.text('Select'));
+      await tap(q);
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(find.text('Mixed'), findsOneWidget);
+      final mixedGrip = await tester.startGesture(
+        tester.getCenter(key("resize-1-1-0")),
+      );
+      await mixedGrip.moveBy(const Offset(-35, 0));
+      await tester.pump();
+      await mixedGrip.cancel();
+      await tester.pumpAndSettle();
+      expect(find.text("Mixed"), findsOneWidget);
+      await tap(find.byType(Slider));
+      expect(tester.getSize(y).width, tester.getSize(q).width);
+      await tester.drag(key('resize-1-1-0'), Offset(-unit * 2, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(y).width, closeTo(3 * unit, .1));
+      expect(tester.getSize(q).width, closeTo(3 * unit, .1));
+      await tap(find.text('Clear'));
+      await tap(find.text('Save'));
+      final saved = Options.load(o.snapshot()).layout!;
+      expect(saved.panels[0][1][1], 'Y');
+      expect(saved.widths[0][1][1], 3);
+      expect(saved.widths[1][1][0], 3);
+      expect(events, isEmpty);
+    },
+  );
   testWidgets('Edit keys, export, import and switch to the standard layout', (
     tester,
   ) async {

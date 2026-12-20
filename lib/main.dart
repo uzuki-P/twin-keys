@@ -484,7 +484,7 @@ class _BoardState extends State<Board> {
             for (final (k, key) in row.indexed)
               SizedBox(
                 width: unit * widths[k],
-                child: customCap(i, r, k, key, accent, unit),
+                child: customCap(i, r, k, key, accent, unit, widths[k]),
               ),
           ],
         ),

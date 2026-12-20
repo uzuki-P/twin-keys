@@ -4,10 +4,55 @@ class _Layouts {
   bool open = false, insert = false, busy = false;
   int? editing, deleting;
   KeyLayout? draft;
-  (int, int, int)? slot;
+  final selected = <KeySlot>{};
+  bool multi = false;
+  KeySlot? get slot => selected.lastOrNull;
+  set slot(KeySlot? value) {
+    selected.clear();
+    if (value != null) selected.add(value);
+  }
+
+  int? gripPointer;
+  double startX = 0, startWidth = 0;
+  Map<KeySlot, double?> originalWidths = {};
+
+  void dragWidth(double delta) {
+    final layout = draft!;
+    if (selected.length != originalWidths.length ||
+        !selected.every(originalWidths.containsKey)) {
+      return;
+    }
+    final target = startWidth + delta;
+    final limit = layout.groupLimit(selected);
+    // Auto keys can already be wider than the largest fixed width.
+    if (delta.abs() < .125 || (startWidth >= limit && target >= limit)) {
+      for (final (i, r, k) in selected) {
+        layout.widths[i][r][k] = originalWidths[(i, r, k)];
+      }
+    } else {
+      resize(target);
+    }
+  }
+
+  void resize(double? width) {
+    final layout = draft!;
+    final value = width == null
+        ? null
+        : ((width * 4).round() / 4).clamp(
+            KeyLayout.minWidth,
+            layout.groupLimit(selected),
+          );
+    for (final (i, r, k) in selected) {
+      layout.widths[i][r][k] = value;
+    }
+  }
+
   String? message;
 
   void edit(KeyLayout? layout, [int? index]) {
+    gripPointer = null;
+    originalWidths.clear();
+    multi = false;
     draft = layout;
     editing = index;
     slot = null;
@@ -62,26 +107,152 @@ extension _LayoutControls on _BoardState {
     String key,
     Color accent,
     double unit,
+    double width,
   ) {
     final child = cap(key, accent, unit);
-    if (layouts.draft == null) return child;
+    final draft = layouts.draft;
+    if (draft == null) return child;
     final slot = (side, row, column);
-    return GestureDetector(
-      key: ValueKey('slot-$side-$row-$column'),
+    final selected = layouts.selected.contains(slot);
+    final face = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => refreshLayouts(() {
+        if (!layouts.multi) {
+          layouts.slot = slot;
+        } else if (!layouts.selected.remove(slot)) {
+          layouts.selected.add(slot);
+        }
+        layouts.insert = false;
+      }),
+      child: IgnorePointer(child: child),
+    );
+    bool accepts((KeyLayout, KeySlot) data) =>
+        !layouts.multi &&
+        layouts.draft == draft &&
+        data.$1 == draft &&
+        draft.canSwap(data.$2, slot);
+    return DragTarget<(KeyLayout, KeySlot)>(
+      key: ValueKey('slot-$side-$row-$column'),
+      onWillAcceptWithDetails: (d) => accepts(d.data),
+      onAcceptWithDetails: (d) => refreshLayouts(() {
+        if (!accepts(d.data)) {
+          return;
+        }
+        draft.swap(d.data.$2, slot);
         layouts.slot = slot;
         layouts.insert = false;
       }),
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          border: layouts.slot == slot
-              ? Border.all(color: accent, width: 3)
-              : null,
-        ),
-        child: IgnorePointer(child: child),
+      builder: (context, accepted, rejected) => Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              color: accepted.isNotEmpty ? accent.withValues(alpha: .35) : null,
+              border:
+                  rejected.any((s) => s is (KeyLayout, KeySlot) && s.$2 != slot)
+                  ? Border.all(color: Colors.redAccent, width: 2)
+                  : selected || accepted.isNotEmpty
+                  ? Border.all(color: accent, width: 3)
+                  : null,
+            ),
+            child: layouts.multi
+                ? face
+                : Draggable<(KeyLayout, KeySlot)>(
+                    data: (draft, slot),
+                    maxSimultaneousDrags: 1,
+                    feedback: Material(
+                      color: accent,
+                      elevation: 4,
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                        width: unit * width,
+                        height: unit,
+                        child: Center(
+                          child: FittedBox(
+                            child: Text(
+                              key,
+                              style: TextStyle(
+                                color: base,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    childWhenDragging: Opacity(
+                      opacity: .35,
+                      child: IgnorePointer(child: child),
+                    ),
+                    child: face,
+                  ),
+          ),
+          if (selected && !layouts.insert)
+            Positioned(
+              top: 0,
+              bottom: 0,
+              right: side == 0 ? 0 : null,
+              left: side == 1 ? 0 : null,
+              width: min(20, unit * width * .4),
+              child: MouseRegion(
+                cursor: SystemMouseCursors.resizeLeftRight,
+                child: Listener(
+                  key: ValueKey('resize-$side-$row-$column'),
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (e) {
+                    if (layouts.gripPointer != null) return;
+                    layouts.gripPointer = e.pointer;
+                    layouts.startX = e.position.dx;
+                    layouts.startWidth = width;
+                    layouts.originalWidths = {
+                      for (final s in layouts.selected) s: draft.widthAt(s),
+                    };
+                  },
+                  onPointerMove: (e) {
+                    if (e.pointer != layouts.gripPointer ||
+                        layouts.draft != draft ||
+                        !layouts.selected.contains(slot)) {
+                      return;
+                    }
+                    final delta = (e.position.dx - layouts.startX) / unit;
+                    refreshLayouts(
+                      () => layouts.dragWidth(side == 0 ? delta : -delta),
+                    );
+                  },
+                  onPointerUp: (e) {
+                    if (e.pointer != layouts.gripPointer) return;
+                    layouts.gripPointer = null;
+                    layouts.originalWidths.clear();
+                  },
+                  onPointerCancel: (e) {
+                    if (e.pointer != layouts.gripPointer) return;
+                    if (layouts.draft == draft &&
+                        layouts.selected.contains(slot)) {
+                      refreshLayouts(() => layouts.dragWidth(0));
+                    }
+                    layouts.gripPointer = null;
+                    layouts.originalWidths.clear();
+                  },
+                  child: Align(
+                    alignment: side == 0
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Container(
+                      width: 10,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(Icons.drag_indicator, size: 10, color: base),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -91,6 +262,10 @@ extension _LayoutControls on _BoardState {
     final slot = layouts.slot;
     final row = slot == null ? null : draft!.panels[slot.$1][slot.$2];
     final widths = slot == null ? null : draft!.widths[slot.$1][slot.$2];
+    final limit = draft?.groupLimit(layouts.selected) ?? KeyLayout.maxWidth;
+    final values = layouts.selected.map((s) => draft!.widthAt(s)).toSet();
+    final mixed = values.length > 1;
+    final current = mixed ? null : values.firstOrNull;
     void select(int index) {
       cancel();
       refreshLayouts(() {
@@ -125,6 +300,18 @@ extension _LayoutControls on _BoardState {
                   ),
                 ),
               ),
+              if (draft != null) ...[
+                FilterChip(
+                  label: const Text('Select'),
+                  selected: layouts.multi,
+                  onSelected: (value) => refreshLayouts(() {
+                    layouts.multi = value;
+                    layouts.insert = false;
+                    if (!value) layouts.slot = layouts.selected.lastOrNull;
+                  }),
+                ),
+                const SizedBox(width: 8),
+              ],
               if (draft != null)
                 FilledButton(
                   onPressed: () {
@@ -142,7 +329,9 @@ extension _LayoutControls on _BoardState {
           ),
           Expanded(
             child: ListView(
-              key: ValueKey(draft == null ? 'layouts' : 'palette-$slot'),
+              key: ValueKey(
+                draft == null ? 'layouts' : 'palette-$slot-${layouts.multi}',
+              ),
               children: [
                 if (warning != null) Text(warning!),
                 if (layouts.message != null)
@@ -242,54 +431,70 @@ extension _LayoutControls on _BoardState {
                               ),
                       ),
                 ] else if (slot == null || row == null || widths == null)
-                  const Padding(
-                    padding: EdgeInsets.all(12),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
                     child: Text(
-                      'Tap a key on either panel to resize or replace it, insert a key after it or remove it.',
+                      layouts.multi
+                          ? 'Tap keys on either panel to resize them together.'
+                          : 'Drag a key onto another to swap them. Tap a key and drag its grip to resize it. Use Select to resize several keys.',
                     ),
                   )
                 else ...[
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    children: [
-                      Text(
-                        row[slot.$3],
-                        style: TextStyle(
-                          color: mint,
-                          fontWeight: FontWeight.bold,
+                  if (layouts.multi)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('${layouts.selected.length} selected'),
                         ),
-                      ),
-                      ChoiceChip(
-                        label: const Text('Replace'),
-                        selected: !layouts.insert,
-                        onSelected: (_) =>
-                            refreshLayouts(() => layouts.insert = false),
-                      ),
-                      ChoiceChip(
-                        label: const Text('Insert'),
-                        selected: layouts.insert,
-                        onSelected:
-                            row.length >= (slot.$1 == 0 ? 7 : 9) ||
-                                draft.limit(slot.$1, slot.$2, -1) <
-                                    KeyLayout.minWidth
-                            ? null
-                            : (_) =>
-                                  refreshLayouts(() => layouts.insert = true),
-                      ),
-                      IconButton(
-                        tooltip: 'Remove key',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: row.length == 1
-                            ? null
-                            : () => refreshLayouts(() {
-                                row.removeAt(slot.$3);
-                                widths.removeAt(slot.$3);
-                                layouts.slot = null;
-                              }),
-                      ),
-                    ],
-                  ),
+                        TextButton(
+                          onPressed: () =>
+                              refreshLayouts(() => layouts.slot = null),
+                          child: const Text('Clear'),
+                        ),
+                      ],
+                    )
+                  else
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      children: [
+                        Text(
+                          row[slot.$3],
+                          style: TextStyle(
+                            color: mint,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Replace'),
+                          selected: !layouts.insert,
+                          onSelected: (_) =>
+                              refreshLayouts(() => layouts.insert = false),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Insert'),
+                          selected: layouts.insert,
+                          onSelected:
+                              row.length >= (slot.$1 == 0 ? 7 : 9) ||
+                                  draft.limit(slot.$1, slot.$2, -1) <
+                                      KeyLayout.minWidth
+                              ? null
+                              : (_) =>
+                                    refreshLayouts(() => layouts.insert = true),
+                        ),
+                        IconButton(
+                          tooltip: 'Remove key',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: row.length == 1
+                              ? null
+                              : () => refreshLayouts(() {
+                                  row.removeAt(slot.$3);
+                                  widths.removeAt(slot.$3);
+                                  layouts.slot = null;
+                                }),
+                        ),
+                      ],
+                    ),
                   if (!layouts.insert)
                     Row(
                       children: [
@@ -299,18 +504,15 @@ extension _LayoutControls on _BoardState {
                           child: Slider(
                             // The first stop restores automatic sizing.
                             min: .5,
-                            max: draft.limit(slot.$1, slot.$2, slot.$3),
-                            divisions:
-                                ((draft.limit(slot.$1, slot.$2, slot.$3) - .5) *
-                                        4)
-                                    .round(),
-                            value: widths[slot.$3] ?? .5,
+                            max: limit,
+                            divisions: ((limit - .5) * 4).round(),
+                            value: current ?? .5,
                             semanticFormatterCallback: (v) =>
                                 v < KeyLayout.minWidth ? 'Auto' : '${v}U',
-                            onChanged: (value) => refreshLayouts(
-                              () => widths[slot.$3] = value < KeyLayout.minWidth
-                                  ? null
-                                  : value,
+                            onChanged: (v) => refreshLayouts(
+                              () => layouts.resize(
+                                v < KeyLayout.minWidth ? null : v,
+                              ),
                             ),
                           ),
                         ),
@@ -319,50 +521,58 @@ extension _LayoutControls on _BoardState {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(
-                              widths[slot.$3] == null
+                              mixed
+                                  ? 'Mixed'
+                                  : current == null
                                   ? 'Auto'
-                                  : '${widths[slot.$3]}U',
+                                  : '${current}U',
                             ),
                           ),
                         ),
                         IconButton(
                           tooltip: 'Reset width to Auto',
                           icon: const Icon(Icons.restart_alt),
-                          onPressed: widths[slot.$3] == null
+                          onPressed: !mixed && current == null
                               ? null
-                              : () => refreshLayouts(
-                                  () => widths[slot.$3] = null,
-                                ),
+                              : () =>
+                                    refreshLayouts(() => layouts.resize(null)),
                         ),
                       ],
                     ),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 5,
-                    runSpacing: 5,
-                    children: [
-                      for (final key in availableKeys)
-                        OutlinedButton(
-                          key: ValueKey('choose-$key'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(44, 42),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  if (layouts.multi)
+                    const Text(
+                      'Drag a selected grip or adjust Width to resize all selected keys.',
+                    )
+                  else
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 5,
+                      children: [
+                        for (final key in availableKeys)
+                          OutlinedButton(
+                            key: ValueKey('choose-$key'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(44, 42),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: () => refreshLayouts(() {
+                              if (layouts.insert) {
+                                row.insert(slot.$3 + 1, key);
+                                widths.insert(slot.$3 + 1, null);
+                                layouts.slot = (slot.$1, slot.$2, slot.$3 + 1);
+                                layouts.insert = false;
+                              } else {
+                                row[slot.$3] = key;
+                              }
+                            }),
+                            child: Text(key),
                           ),
-                          onPressed: () => refreshLayouts(() {
-                            if (layouts.insert) {
-                              row.insert(slot.$3 + 1, key);
-                              widths.insert(slot.$3 + 1, null);
-                              layouts.slot = (slot.$1, slot.$2, slot.$3 + 1);
-                              layouts.insert = false;
-                            } else {
-                              row[slot.$3] = key;
-                            }
-                          }),
-                          child: Text(key),
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
                 ],
               ],
             ),

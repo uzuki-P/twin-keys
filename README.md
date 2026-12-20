@@ -42,9 +42,11 @@ Turning Raw off, hiding the keyboard or opening Settings releases held modifiers
 ## Custom layouts
 
 1. Open **Settings → Layouts** and choose **New** to copy the selected layout.
-2. Tap a key on either panel. Adjust **Width** in 0.25U steps from 0.75U up to 3U, depending on space in the row. One unit equals the key height. Keys set to **Auto** share the remaining space in proportion to their usual widths, keeping the arrow cluster aligned when space permits.
-3. Choose a replacement, select **Insert** to add a key after it, or tap the trash icon to remove it.
-4. Select **Save** to use the new layout. Pick **Standard** at any time to return to the built-in keyboard.
+2. Drag a key onto another key to swap their positions and widths, even across panels. A red outline means the widths won’t fit.
+3. Tap a key and drag its grip toward the center of the screen to widen it, or adjust **Width** in 0.25U steps from 0.75U up to 3U, depending on space in the row. One unit equals the key height. Keys set to **Auto** share the remaining space in proportion to their usual widths, keeping the arrow cluster aligned when space permits.
+4. To resize several keys, turn on **Select** and tap keys on either panel. Drag any selected grip or use **Width** to apply one size to the group. Turn off **Select** to edit one key again.
+5. Choose a replacement, select **Insert** to add a key after it, or tap the trash icon to remove it.
+6. Select **Save** to use the new layout. Pick **Standard** at any time to return to the built-in keyboard.
 
 Each half has five rows. Each row needs at least one key and can hold up to seven keys on the left or nine on the right. Custom keys use the available letters, digits, symbols, modifiers, navigation keys and F1 through F12.
 
