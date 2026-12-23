@@ -643,6 +643,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  // Explorer drops every tray icon when it restarts, then broadcasts this.
+  static const UINT taskbar_created = RegisterWindowMessage(L"TaskbarCreated");
+  if (!owner_ && taskbar_created && message == taskbar_created) {
+    Shell_NotifyIcon(NIM_ADD, &tray_);
+    return 0;
+  }
+
   switch (message) {
     case WM_DPICHANGED:
     case WM_DISPLAYCHANGE:
